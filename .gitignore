@@ -1,0 +1,5 @@
+# Ignore OS files
+.DS_Store
+
+# Ignore unrelated folders
+BlueLogic/
