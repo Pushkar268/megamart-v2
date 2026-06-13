@@ -10,9 +10,9 @@ pnpm-debug.log*
 .env.*
 
 # Build
-/dist/
-/build/
-/.next/
+dist/
+build/
+.next/
 
 # OS
 .DS_Store

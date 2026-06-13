@@ -1,0 +1,12 @@
+{
+  "name": "megamart",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "echo 'Use apps/api or apps/web scripts'",
+    "lint": "echo 'Add lint later'"
+  }
+}
