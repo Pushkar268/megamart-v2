@@ -6,7 +6,10 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "echo 'Use apps/api or apps/web scripts'",
+    "dev": "npm run dev -w megamart-web",
+    "dev:web": "npm run dev -w megamart-web",
+    "dev:api": "npm run dev -w megamart-api",
+    "build:web": "npm run build -w megamart-web",
     "lint": "echo 'Add lint later'"
   }
 }
