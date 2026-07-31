@@ -164,17 +164,12 @@ export const modules = [
   "Sales",
   "Purchase Orders",
   "Masters",
+  "WhatsApp",
   "Reports",
   "Users",
 ] as const;
 
-export function formatINR(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
+export { formatINR } from "../lib/payments";
 
 export function inventoryValue(list: Product[] = products) {
   return list.reduce((sum, p) => sum + p.cost * p.stock, 0);

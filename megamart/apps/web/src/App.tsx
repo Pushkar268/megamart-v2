@@ -9,6 +9,7 @@ import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SalesPage } from "./pages/SalesPage";
 import { UsersPage } from "./pages/UsersPage";
+import { WhatsAppPage } from "./pages/WhatsAppPage";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
         <Route path="masters" element={<MastersPage />} />
+        <Route path="whatsapp" element={<WhatsAppPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="users" element={<UsersPage />} />
       </Route>
