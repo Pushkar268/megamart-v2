@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MegaMart User Guide</title>
+    <style>
+      :root {
+        --bg: #eef7ff;
+        --paper: #ffffff;
+        --ink: #16324f;
+        --muted: #5f7d9a;
+        --line: #cfe1f2;
+        --brand: #2d6cdf;
+        --brand-dark: #1f4fa9;
+        --soft: #f7fbff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: linear-gradient(180deg, #dff0ff 0%, var(--bg) 100%);
+        color: var(--ink);
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        line-height: 1.55;
+      }
+
+      body {
+        padding: 32px 20px 60px;
+      }
+
+      .document {
+        max-width: 980px;
+        margin: 0 auto;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        box-shadow: 0 24px 60px rgba(27, 73, 124, 0.12);
+        overflow: hidden;
+      }
+
+      .hero {
+        padding: 48px 48px 36px;
+        background:
+          radial-gradient(circle at top right, rgba(45, 108, 223, 0.16), transparent 32%),
+          linear-gradient(135deg, #f8fcff 0%, #eaf5ff 100%);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        display: inline-block;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--brand-dark);
+        background: rgba(45, 108, 223, 0.1);
+      }
+
+      h1 {
+        margin: 16px 0 8px;
+        font-size: 44px;
+        line-height: 1.05;
+      }
+
+      .subtitle {
+        margin: 0;
+        max-width: 720px;
+        color: var(--muted);
+        font-size: 18px;
+      }
+
+      .meta {
+        margin-top: 20px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .meta-card {
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.78);
+      }
+
+      .meta-label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 4px;
+      }
+
+      .meta-value {
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .content {
+        padding: 32px 48px 48px;
+      }
+
+      .toc {
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: var(--soft);
+        padding: 24px;
+        margin-bottom: 32px;
+      }
+
+      .toc h2 {
+        margin-top: 0;
+      }
+
+      .toc-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 20px;
+      }
+
+      .toc a {
+        color: var(--brand-dark);
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      section {
+        margin-bottom: 34px;
+        page-break-inside: avoid;
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        font-size: 28px;
+      }
+
+      h3 {
+        margin: 20px 0 10px;
+        font-size: 20px;
+      }
+
+      p,
+      li {
+        color: #23415d;
+        font-size: 15px;
+      }
+
+      ul,
+      ol {
+        margin: 10px 0 0 20px;
+        padding: 0;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: #fff;
+        padding: 20px;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      .callout {
+        padding: 16px 18px;
+        border-left: 4px solid var(--brand);
+        background: #f5faff;
+        border-radius: 12px;
+      }
+
+      .screenshot {
+        margin-top: 16px;
+        border: 2px dashed #a9c9eb;
+        border-radius: 18px;
+        background:
+          linear-gradient(180deg, rgba(45, 108, 223, 0.05), rgba(45, 108, 223, 0.02)),
+          #fbfdff;
+        min-height: 220px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+      }
+
+      .screenshot strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 17px;
+      }
+
+      .tag-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .tag {
+        padding: 7px 10px;
+        border-radius: 999px;
+        background: #edf5ff;
+        color: var(--brand-dark);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      @media print {
+        body {
+          background: #fff;
+          padding: 0;
+        }
+
+        .document {
+          box-shadow: none;
+          border: none;
+          border-radius: 0;
+          max-width: 100%;
+        }
+
+        .hero,
+        .content {
+          padding-left: 28px;
+          padding-right: 28px;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .hero,
+        .content {
+          padding: 28px 22px;
+        }
+
+        .meta,
+        .toc-grid,
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+
+        h1 {
+          font-size: 34px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article class="document">
+      <header class="hero">
+        <span class="eyebrow">Operational Manual</span>
+        <h1>MegaMart User Guide</h1>
+        <p class="subtitle">
+          A printable day-to-day guide for store operators, managers, billing staff,
+          inventory teams, and admins using the MegaMart retail management application.
+        </p>
+        <div class="meta">
+          <div class="meta-card">
+            <span class="meta-label">Application</span>
+            <span class="meta-value">MegaMart</span>
+          </div>
+          <div class="meta-card">
+            <span class="meta-label">Prepared For</span>
+            <span class="meta-value">Store and Operations Team</span>
+          </div>
+          <div class="meta-card">
+            <span class="meta-label">Format</span>
+            <span class="meta-value">Print / PDF Ready</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="toc">
+          <h2>Contents</h2>
+          <div class="toc-grid">
+            <a href="#overview">1. Overview</a>
+            <a href="#login">2. Login</a>
+            <a href="#products">3. Products</a>
+            <a href="#inventory">4. Inventory</a>
+            <a href="#sales">5. Sales</a>
+            <a href="#purchase-orders">6. Purchase Orders</a>
+            <a href="#masters">7. Masters</a>
+            <a href="#users">8. Users and Access</a>
+            <a href="#reports">9. Reports</a>
+            <a href="#troubleshooting">10. Troubleshooting</a>
+          </div>
+        </section>
+
+        <section id="overview">
+          <h2>1. Overview</h2>
+          <div class="card">
+            <p>
+              MegaMart is a retail operations application for managing products,
+              inventory, billing, purchase orders, masters, users, and reports in one place.
+            </p>
+            <div class="tag-list">
+              <span class="tag">Products</span>
+              <span class="tag">Inventory</span>
+              <span class="tag">Sales</span>
+              <span class="tag">Purchase Orders</span>
+              <span class="tag">Customer Master</span>
+              <span class="tag">Supplier Master</span>
+              <span class="tag">Reports</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="login">
+          <h2>2. Login</h2>
+          <div class="two-col">
+            <div class="card">
+              <h3>How to Log In</h3>
+              <ol>
+                <li>Open the MegaMart application in your browser.</li>
+                <li>Enter your email or username.</li>
+                <li>Enter your password.</li>
+                <li>Click <strong>Login</strong>.</li>
+              </ol>
+            </div>
+            <div class="card">
+              <h3>If Login Fails</h3>
+              <ul>
+                <li>Check email and password carefully.</li>
+                <li>Confirm the account is active.</li>
+                <li>Ask an Admin to verify module access.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Login Screen</strong>
+            Add the login page screenshot here for the final PDF copy.
+          </div>
+        </section>
+
+        <section id="products">
+          <h2>3. Products</h2>
+          <div class="card">
+            <p>Use this module to create products, update details, search items, and maintain pricing and barcode data.</p>
+            <h3>Create Product</h3>
+            <ul>
+              <li>SKU</li>
+              <li>Product Name</li>
+              <li>Barcode</li>
+              <li>Barcode Type</li>
+              <li>Selling Price</li>
+              <li>Cost</li>
+              <li>Tax %</li>
+            </ul>
+            <h3>Edit Product</h3>
+            <ol>
+              <li>Open the Products page.</li>
+              <li>Search by name, SKU, or barcode.</li>
+              <li>Click <strong>Edit</strong>.</li>
+              <li>Update the details.</li>
+              <li>Save changes.</li>
+            </ol>
+            <h3>Product Summary</h3>
+            <p>The top section can show summary values like <strong>Total Products</strong>, <strong>Stock Units</strong>, and <strong>Inventory Value</strong>.</p>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Products Screen</strong>
+            Recommended capture: product form, search bar, and product list in one image.
+          </div>
+        </section>
+
+        <section id="inventory">
+          <h2>4. Inventory</h2>
+          <div class="card">
+            <p>Use this module to review current stock and monitor quantity changes.</p>
+            <ul>
+              <li>View stock quantity by product</li>
+              <li>Check stock after purchase order receiving</li>
+              <li>Track stock impact after sales</li>
+              <li>Review manual adjustments if enabled</li>
+            </ul>
+            <div class="callout">
+              Inventory updates automatically when a purchase order is received and when a sale is completed.
+            </div>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Inventory Screen</strong>
+            Recommended capture: product stock table or stock summary section.
+          </div>
+        </section>
+
+        <section id="sales">
+          <h2>5. Sales</h2>
+          <div class="card">
+            <h3>Customer Details</h3>
+            <ul>
+              <li>Enter customer name</li>
+              <li>Enter mobile number</li>
+              <li>Existing customers may appear while typing</li>
+              <li>New customers can be auto-created from the sales page</li>
+            </ul>
+
+            <h3>Scan / Add</h3>
+            <p>The system can accept:</p>
+            <ul>
+              <li>Barcode scan</li>
+              <li>Manual barcode entry</li>
+              <li>Product name search</li>
+            </ul>
+
+            <h3>Billing and Checkout</h3>
+            <ul>
+              <li>Review subtotal, tax, discount, and total</li>
+              <li>Select payment mode: Cash, Online, or Others</li>
+              <li>For cash sales, capture amount received and return amount</li>
+              <li>Click <strong>Checkout</strong> to complete the bill</li>
+            </ul>
+
+            <h3>Receipt</h3>
+            <p>The receipt can include invoice number, date, time, item details, discount, tax, total amount, and total savings.</p>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Sales Screen</strong>
+            Recommended capture: customer section, scan/add area, cart summary, and checkout panel.
+          </div>
+        </section>
+
+        <section id="purchase-orders">
+          <h2>6. Purchase Orders</h2>
+          <div class="card">
+            <h3>Create Purchase Order</h3>
+            <ul>
+              <li>Supplier Name</li>
+              <li>Supplier Mobile</li>
+              <li>Supplier Email</li>
+              <li>Notes</li>
+              <li>Item rows with Product, Quantity, and Unit Cost</li>
+            </ul>
+            <p>Supplier suggestions can appear while typing the supplier name.</p>
+
+            <h3>Receive Purchase Order</h3>
+            <p>When goods arrive, open the PO and enter:</p>
+            <ul>
+              <li>Batch No</li>
+              <li>Production Date</li>
+              <li>Expiry Date</li>
+              <li>Quantity Received</li>
+              <li>Unit Cost</li>
+              <li>Total Cost</li>
+            </ul>
+            <p>After receiving, stock batches and inventory quantities are updated automatically.</p>
+
+            <h3>Status Flow</h3>
+            <ul>
+              <li>SENT</li>
+              <li>PARTIALLY_RECEIVED</li>
+              <li>RECEIVED</li>
+            </ul>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Purchase Order Create Screen</strong>
+            Recommended capture: supplier block and item row entry area.
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Purchase Order Receive Screen</strong>
+            Recommended capture: receive panel showing batch details columns.
+          </div>
+        </section>
+
+        <section id="masters">
+          <h2>7. Masters</h2>
+          <div class="two-col">
+            <div class="card">
+              <h3>Customer Master</h3>
+              <ul>
+                <li>Customer Name</li>
+                <li>Mobile Number</li>
+              </ul>
+              <p>Useful for customer lookup and repeat billing.</p>
+            </div>
+            <div class="card">
+              <h3>Supplier Master</h3>
+              <ul>
+                <li>Supplier Name</li>
+                <li>Contact Number</li>
+                <li>Address</li>
+                <li>GST Number</li>
+              </ul>
+              <p>Used for purchase order creation and supplier records.</p>
+            </div>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Masters Screen</strong>
+            Recommended capture: customer form and supplier form together.
+          </div>
+        </section>
+
+        <section id="users">
+          <h2>8. Users and Access</h2>
+          <div class="card">
+            <h3>Create User</h3>
+            <ul>
+              <li>Full Name</li>
+              <li>Email</li>
+              <li>Password</li>
+              <li>Role</li>
+            </ul>
+
+            <h3>Common Roles</h3>
+            <ul>
+              <li>ADMIN</li>
+              <li>MANAGER</li>
+              <li>STAFF</li>
+            </ul>
+
+            <h3>Access Control</h3>
+            <p>Admins can manage module permissions for Products, Inventory, Sales, Users, Reports, Purchase Orders, and other sections configured in the system.</p>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Users and Access Screen</strong>
+            Recommended capture: user creation form and access control panel.
+          </div>
+        </section>
+
+        <section id="reports">
+          <h2>9. Reports</h2>
+          <div class="card">
+            <p>The Reports module helps management review operations and business performance.</p>
+            <ul>
+              <li>Sales Summary</li>
+              <li>Low Stock Report</li>
+              <li>Inventory Valuation</li>
+              <li>Payment Mode Summary</li>
+              <li>Profit and Loss</li>
+              <li>Aging Report</li>
+            </ul>
+            <div class="callout">
+              The aging report shows how many days a product has been in the store, helping identify slow-moving stock.
+            </div>
+          </div>
+          <div class="screenshot">
+            <strong>Screenshot Placeholder: Reports Screen</strong>
+            Recommended capture: report summary cards and one report listing.
+          </div>
+        </section>
+
+        <section id="troubleshooting">
+          <h2>10. Troubleshooting</h2>
+          <div class="two-col">
+            <div class="card">
+              <h3>Common Issues</h3>
+              <ul>
+                <li>Product not found in Sales</li>
+                <li>Inventory not updating</li>
+                <li>Module not visible</li>
+                <li>Report loading error</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>What to Check</h3>
+              <ul>
+                <li>Barcode or product name entry</li>
+                <li>PO receiving completion</li>
+                <li>User module access</li>
+                <li>Date range and transaction availability</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <footer class="footer">
+          This document is intended as the operational user guide for MegaMart. For setup and deployment,
+          refer to the separate technical documentation in the <code>docs</code> folder.
+        </footer>
+      </main>
+    </article>
+  </body>
+</html>
