@@ -7,6 +7,7 @@ const links = [
   { to: "/inventory", label: "Inventory", icon: "▦" },
   { to: "/purchase-orders", label: "Purchase Orders", icon: "☰" },
   { to: "/masters", label: "Masters", icon: "◎" },
+  { to: "/whatsapp", label: "WhatsApp", icon: "✆" },
   { to: "/reports", label: "Reports", icon: "◔" },
   { to: "/users", label: "Users", icon: "☺" },
 ];
@@ -35,6 +36,10 @@ const titles: Record<string, { title: string; subtitle: string }> = {
   "/masters": {
     title: "Masters",
     subtitle: "Customer and supplier records used across sales and purchasing.",
+  },
+  "/whatsapp": {
+    title: "WhatsApp",
+    subtitle: "Send receipts and customer messages, review log, and manage templates.",
   },
   "/reports": {
     title: "Reports",

@@ -1,12 +1,20 @@
 import { FormEvent, useMemo, useState } from "react";
-import { customers, formatINR, products, type Product } from "../data/mock";
+import { PhonePePaymentModal } from "../components/PhonePePaymentModal";
+import { customers, products, type Product } from "../data/mock";
+import {
+  type PayMode,
+  type ReceiptSnapshot,
+  createInvoiceId,
+  formatINR,
+  normalizeMobile,
+} from "../lib/payments";
+import { getWhatsAppSettings, sendReceiptViaWhatsApp } from "../lib/whatsapp";
+import { downloadReceiptPdf, printReceiptPdf } from "../lib/receiptPdf";
 
 type CartLine = {
   product: Product;
   qty: number;
 };
-
-type PayMode = "Cash" | "Online" | "Others";
 
 export function SalesPage() {
   const [query, setQuery] = useState("");
@@ -16,7 +24,11 @@ export function SalesPage() {
   const [payMode, setPayMode] = useState<PayMode>("Cash");
   const [received, setReceived] = useState("");
   const [discount, setDiscount] = useState(0);
-  const [showReceipt, setShowReceipt] = useState(false);
+  const [error, setError] = useState("");
+  const [showPhonePe, setShowPhonePe] = useState(false);
+  const [pendingInvoiceId, setPendingInvoiceId] = useState("");
+  const [receipt, setReceipt] = useState<ReceiptSnapshot | null>(null);
+  const [whatsappSent, setWhatsappSent] = useState(false);
 
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -32,14 +44,20 @@ export function SalesPage() {
   const customerHits = useMemo(() => {
     const q = mobile.trim();
     if (q.length < 3) return [];
-    return customers.filter((c) => c.mobile.includes(q) || c.name.toLowerCase().includes(q.toLowerCase()));
+    return customers.filter(
+      (c) => c.mobile.includes(q) || c.name.toLowerCase().includes(q.toLowerCase()),
+    );
   }, [mobile]);
 
   const subtotal = cart.reduce((sum, line) => sum + line.product.price * line.qty, 0);
-  const tax = cart.reduce((sum, line) => sum + line.product.price * line.qty * (line.product.tax / 100), 0);
+  const tax = cart.reduce(
+    (sum, line) => sum + line.product.price * line.qty * (line.product.tax / 100),
+    0,
+  );
   const total = Math.max(subtotal + tax - discount, 0);
   const receivedNum = Number(received) || 0;
   const change = Math.max(receivedNum - total, 0);
+  const isManualReceipt = payMode === "Cash" || payMode === "Others";
 
   function addProduct(product: Product) {
     setCart((prev) => {
@@ -71,16 +89,84 @@ export function SalesPage() {
     );
   }
 
+  function buildReceiptSnapshot(invoiceId: string): ReceiptSnapshot {
+    return {
+      invoiceId,
+      customerName: customerName.trim() || "Walk-in",
+      mobile: normalizeMobile(mobile),
+      payMode,
+      subtotal,
+      tax,
+      discount,
+      total,
+      received: payMode === "Cash" ? receivedNum || total : total,
+      change: payMode === "Cash" ? change : 0,
+      lines: cart.map((line) => ({
+        name: line.product.name,
+        qty: line.qty,
+        amount: line.product.price * line.qty,
+      })),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   function checkout() {
+    setError("");
     if (!cart.length) return;
-    setShowReceipt(true);
+
+    if (payMode === "Cash" && receivedNum < total) {
+      setError("Amount received cannot be less than total.");
+      return;
+    }
+
+    if (payMode === "Online") {
+      const digits = normalizeMobile(mobile);
+      if (digits.length < 10) {
+        setError("Customer mobile is required for online payment & WhatsApp receipt.");
+        return;
+      }
+      setPendingInvoiceId(createInvoiceId());
+      setShowPhonePe(true);
+      return;
+    }
+
+    // Cash & Others → show receipt; print is manual
+    setWhatsappSent(false);
+    setReceipt(buildReceiptSnapshot(createInvoiceId()));
+  }
+
+  async function onPhonePeSuccess() {
+    const snapshot = buildReceiptSnapshot(pendingInvoiceId || createInvoiceId());
+    setShowPhonePe(false);
+    setPendingInvoiceId("");
+    setReceipt(snapshot);
+    const settings = getWhatsAppSettings();
+    if (settings.autoSendOnOnlinePayment) {
+      const result = await sendReceiptViaWhatsApp(snapshot, "sales-online", true);
+      setWhatsappSent(result.ok);
+      if (!result.ok) setError(result.error);
+    } else {
+      setWhatsappSent(false);
+    }
   }
 
   function closeReceipt() {
-    setShowReceipt(false);
+    setReceipt(null);
     setCart([]);
     setReceived("");
     setDiscount(0);
+    setWhatsappSent(false);
+    setError("");
+  }
+
+  async function sendWhatsAppAgain() {
+    if (!receipt) return;
+    const result = await sendReceiptViaWhatsApp(receipt, "sales-manual", true);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setWhatsappSent(true);
   }
 
   return (
@@ -131,7 +217,9 @@ export function SalesPage() {
                     <tr key={line.product.id} className="cart-line">
                       <td>
                         <strong>{line.product.name}</strong>
-                        <div style={{ color: "var(--muted)", fontSize: "0.78rem" }}>{line.product.barcode}</div>
+                        <div style={{ color: "var(--muted)", fontSize: "0.78rem" }}>
+                          {line.product.barcode}
+                        </div>
                       </td>
                       <td>
                         <div className="qty-ctrl">
@@ -148,7 +236,11 @@ export function SalesPage() {
                       <td>{line.product.tax}%</td>
                       <td>{formatINR(line.product.price * line.qty)}</td>
                       <td>
-                        <button className="btn btn-danger" type="button" onClick={() => setQty(line.product.id, 0)}>
+                        <button
+                          className="btn btn-danger"
+                          type="button"
+                          onClick={() => setQty(line.product.id, 0)}
+                        >
                           Remove
                         </button>
                       </td>
@@ -174,7 +266,9 @@ export function SalesPage() {
           </div>
 
           <div className="field">
-            <label htmlFor="mobile">Mobile number</label>
+            <label htmlFor="mobile">
+              Mobile number{payMode === "Online" ? " (required for WhatsApp)" : ""}
+            </label>
             <input
               id="mobile"
               value={mobile}
@@ -202,19 +296,29 @@ export function SalesPage() {
           )}
 
           <div>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--muted)" }}>Payment mode</label>
+            <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--muted)" }}>
+              Payment mode
+            </label>
             <div className="pay-modes" style={{ marginTop: "0.4rem" }}>
               {(["Cash", "Online", "Others"] as PayMode[]).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   className={`pay-mode${payMode === mode ? " active" : ""}`}
-                  onClick={() => setPayMode(mode)}
+                  onClick={() => {
+                    setPayMode(mode);
+                    setError("");
+                  }}
                 >
                   {mode}
                 </button>
               ))}
             </div>
+            <p className="pay-hint">
+              {payMode === "Online"
+                ? "Opens PhonePe QR — PDF receipt is prepared and WhatsApp opens after payment success."
+                : "Receipt opens after checkout — Print PDF manually when ready."}
+            </p>
           </div>
 
           <div className="field">
@@ -267,62 +371,98 @@ export function SalesPage() {
             </div>
           </div>
 
+          {error ? <div className="form-error">{error}</div> : null}
+
           <button className="btn btn-primary" type="button" onClick={checkout} disabled={!cart.length}>
-            Checkout
+            {payMode === "Online" ? "Pay with PhonePe" : "Checkout"}
           </button>
         </aside>
       </div>
 
-      {showReceipt && (
+      {showPhonePe && pendingInvoiceId && (
+        <PhonePePaymentModal
+          amount={total}
+          invoiceId={pendingInvoiceId}
+          customerName={customerName}
+          mobile={mobile}
+          onSuccess={onPhonePeSuccess}
+          onCancel={() => {
+            setShowPhonePe(false);
+            setPendingInvoiceId("");
+          }}
+        />
+      )}
+
+      {receipt && (
         <div className="receipt-modal" role="dialog" aria-modal="true">
           <div className="receipt">
             <h2>MegaMart</h2>
             <p className="muted">Store #01 · GSTIN 27AABCU9603R1ZM</p>
-            <p className="muted">Invoice INV-{Date.now().toString().slice(-6)}</p>
-            <p className="muted">{new Date().toLocaleString("en-IN")}</p>
+            <p className="muted">{receipt.invoiceId}</p>
+            <p className="muted">{new Date(receipt.createdAt).toLocaleString("en-IN")}</p>
             <hr />
             <p className="muted">
-              {customerName || "Walk-in"} {mobile ? `· ${mobile}` : ""}
+              {receipt.customerName}
+              {receipt.mobile ? ` · ${receipt.mobile}` : ""}
             </p>
             <hr />
-            {cart.map((line) => (
-              <div className="receipt-line" key={line.product.id}>
+            {receipt.lines.map((line) => (
+              <div className="receipt-line" key={`${line.name}-${line.qty}`}>
                 <span>
-                  {line.product.name} × {line.qty}
+                  {line.name} × {line.qty}
                 </span>
-                <span>{formatINR(line.product.price * line.qty)}</span>
+                <span>{formatINR(line.amount)}</span>
               </div>
             ))}
             <hr />
             <div className="receipt-line">
               <span>Tax</span>
-              <span>{formatINR(tax)}</span>
+              <span>{formatINR(receipt.tax)}</span>
             </div>
             <div className="receipt-line">
               <span>Discount</span>
-              <span>−{formatINR(discount)}</span>
+              <span>−{formatINR(receipt.discount)}</span>
             </div>
             <div className="receipt-line">
               <strong>Total</strong>
-              <strong>{formatINR(total)}</strong>
+              <strong>{formatINR(receipt.total)}</strong>
             </div>
             <div className="receipt-line">
-              <span>Paid via {payMode}</span>
-              <span>{formatINR(payMode === "Cash" ? receivedNum || total : total)}</span>
+              <span>Paid via {receipt.payMode === "Online" ? "PhonePe" : receipt.payMode}</span>
+              <span>{formatINR(receipt.received)}</span>
             </div>
-            {payMode === "Cash" && (
+            {receipt.payMode === "Cash" && (
               <div className="receipt-line">
                 <span>Return</span>
-                <span>{formatINR(change)}</span>
+                <span>{formatINR(receipt.change)}</span>
               </div>
             )}
             <hr />
-            <p className="muted">Thank you for shopping with MegaMart</p>
-            <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-              <button className="btn btn-ghost" type="button" onClick={() => window.print()}>
-                Print
+            <p className="muted">
+              {receipt.payMode === "Online" && whatsappSent
+                ? "PDF receipt downloaded / shared — attach in WhatsApp if needed."
+                : "PDF receipt available for print or WhatsApp."}
+            </p>
+            <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem", flexWrap: "wrap" }}>
+              {isManualReceipt && (
+                <button className="btn btn-primary" type="button" onClick={() => printReceiptPdf(receipt)}>
+                  Print PDF
+                </button>
+              )}
+              <button className="btn btn-ghost" type="button" onClick={() => downloadReceiptPdf(receipt)}>
+                Download PDF
               </button>
-              <button className="btn btn-primary" type="button" onClick={closeReceipt} style={{ flex: 1 }}>
+              {receipt.mobile && (
+                <button className="btn btn-ghost" type="button" onClick={() => void sendWhatsAppAgain()}>
+                  {whatsappSent ? "Resend PDF on WhatsApp" : "Send PDF on WhatsApp"}
+                </button>
+              )}
+              <button
+                className={`btn ${isManualReceipt ? "btn-ghost" : "btn-primary"}`}
+                type="button"
+                onClick={closeReceipt}
+                style={{ flex: 1 }}
+              >
                 Done
               </button>
             </div>
