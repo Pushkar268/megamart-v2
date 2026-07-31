@@ -9,4 +9,6 @@ Monorepo structure for the Megamart MVP.
 
 ## Quick Start (local)
 1. Install Node.js 20 LTS
-2. See `docs/SETUP.md` for full instructions
+2. `npm install` from the repo root
+3. Web UI: `npm run dev:web` → http://localhost:5173
+4. API: see `docs/SETUP.md`

@@ -10,8 +10,9 @@ pnpm-debug.log*
 .env.*
 
 # Build
-/dist/
-/build/
+dist/
+build/
+*.tsbuildinfo
 /.next/
 
 # OS
