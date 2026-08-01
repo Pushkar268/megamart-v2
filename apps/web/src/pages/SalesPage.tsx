@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
+import PhonePePaymentModal from '../components/PhonePePaymentModal';
+import {
+  createPendingInvoiceId,
+  normalizeMobile,
+  type ReceiptSnapshot,
+} from '../lib/payments';
+import { downloadReceiptPdf, printReceiptPdf } from '../lib/receiptPdf';
+import { getWhatsAppSettings, sendReceiptViaWhatsApp } from '../lib/whatsapp';
 
 type UserInfo = {
   id?: string;
@@ -49,15 +57,7 @@ function toNumber(v: string | number | undefined | null) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function normalizeMobileForWhatsApp(raw: string) {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 10) return `91${digits}`;
-  return digits;
-}
-
 export default function SalesPage({ token, user, onLogout }: Props) {
-  const navigate = useNavigate();
-
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -75,7 +75,10 @@ export default function SalesPage({ token, user, onLogout }: Props) {
   const [error, setError] = useState('');
   const [okMessage, setOkMessage] = useState('');
   const [lastSale, setLastSale] = useState<SaleResponse | null>(null);
-  const [whatsappUrl, setWhatsappUrl] = useState('');
+  const [receipt, setReceipt] = useState<ReceiptSnapshot | null>(null);
+  const [showPhonePe, setShowPhonePe] = useState(false);
+  const [pendingInvoiceId, setPendingInvoiceId] = useState('');
+  const [whatsappSent, setWhatsappSent] = useState(false);
 
   const authHeaders: HeadersInit = {
     Authorization: `Bearer ${token}`,
@@ -119,84 +122,59 @@ export default function SalesPage({ token, user, onLogout }: Props) {
 
   function addProductToCart(product: Product) {
     setCart((prev) => {
-      const idx = prev.findIndex((c) => c.product.id === product.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
-        return next;
+      const existing = prev.find((c) => c.product.id === product.id);
+      if (existing) {
+        return prev.map((c) =>
+          c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c,
+        );
       }
       return [...prev, { product, quantity: 1 }];
     });
   }
 
-  function updateQty(productId: string, qty: number) {
+  function updateQty(productId: string, quantity: number) {
     setCart((prev) =>
       prev
-        .map((c) => (c.product.id === productId ? { ...c, quantity: Math.max(0, qty) } : c))
+        .map((c) => (c.product.id === productId ? { ...c, quantity } : c))
         .filter((c) => c.quantity > 0),
     );
   }
 
-  function handleCustomerNameChange(value: string) {
-    setCustomerName(value);
-    const match = customers.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
-    if (match) setCustomerMobile(match.mobile || '');
+  async function handleBarcodeAdd() {
+    const q = barcodeInput.trim().toLowerCase();
+    if (!q) return;
+    const match =
+      products.find((p) => (p.barcodes || []).some((b) => b.value.toLowerCase() === q)) ||
+      products.find((p) => p.sku.toLowerCase() === q) ||
+      products.find((p) => p.name.toLowerCase() === q) ||
+      products.find((p) => p.name.toLowerCase().includes(q));
+    if (!match) {
+      setError('Product not found');
+      return;
+    }
+    addProductToCart(match);
+    setBarcodeInput('');
+    setError('');
   }
 
-  async function handleBarcodeAdd() {
-    const query = barcodeInput.trim();
-    if (!query) return;
-
-    try {
-      setError('');
-
-      const barcodeRes = await fetch(`${apiBase}/products/barcodes/${encodeURIComponent(query)}`, {
-        headers: authHeaders,
-      });
-
-      if (barcodeRes.ok) {
-        const product = await barcodeRes.json();
-        addProductToCart(product);
-        setBarcodeInput('');
-        setOkMessage(`Added: ${product.name}`);
-        setTimeout(() => setOkMessage(''), 1200);
-        return;
-      }
-
-      const q = query.toLowerCase();
-      const exact = products.find((p) => p.name.toLowerCase() === q || p.sku.toLowerCase() === q);
-      const partial = products.find(
-        (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
-      );
-      const product = exact || partial;
-
-      if (!product) throw new Error('Product not found by barcode or name');
-
-      addProductToCart(product);
-      setBarcodeInput('');
-      setOkMessage(`Added: ${product.name}`);
-      setTimeout(() => setOkMessage(''), 1200);
-    } catch (e: any) {
-      setError(e?.message || 'Failed to add item');
-    }
+  function handleCustomerNameChange(name: string) {
+    setCustomerName(name);
+    const hit = customers.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+    if (hit?.mobile) setCustomerMobile(hit.mobile);
   }
 
   const subtotal = useMemo(
-    () =>
-      cart.reduce((sum, item) => {
-        const price = toNumber(item.product.price);
-        return sum + price * item.quantity;
-      }, 0),
+    () => cart.reduce((sum, c) => sum + toNumber(c.product.price) * c.quantity, 0),
     [cart],
   );
 
   const taxAmount = useMemo(
     () =>
-      cart.reduce((sum, item) => {
-        const price = toNumber(item.product.price);
-        const tax = toNumber(item.product.taxPercent);
-        return sum + (price * item.quantity * tax) / 100;
-      }, 0),
+      cart.reduce(
+        (sum, c) =>
+          sum + toNumber(c.product.price) * c.quantity * (toNumber(c.product.taxPercent) / 100),
+        0,
+      ),
     [cart],
   );
 
@@ -210,11 +188,104 @@ export default function SalesPage({ token, user, onLogout }: Props) {
     [amountReceived, grandTotal],
   );
 
+  function buildReceiptFromSale(saleId: string, method: 'CASH' | 'UPI' | 'CARD' | 'OTHERS'): ReceiptSnapshot {
+    const mobileDigits = normalizeMobile(customerMobile);
+    return {
+      invoiceId: saleId,
+      customerName: customerName.trim() || 'Walk-in',
+      mobile: mobileDigits,
+      payMode: paymentType,
+      paymentMethod: method,
+      subtotal,
+      tax: taxAmount,
+      discount: toNumber(discountAmount),
+      total: Number(grandTotal.toFixed(2)),
+      received: paymentType === 'CASH' ? toNumber(amountReceived) || grandTotal : grandTotal,
+      change: paymentType === 'CASH' ? amountReturn : 0,
+      lines: cart.map((c) => ({
+        name: c.product.name,
+        qty: c.quantity,
+        amount: toNumber(c.product.price) * c.quantity,
+      })),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async function createSaleOnServer(method: 'CASH' | 'UPI' | 'CARD' | 'OTHERS') {
+    const mobileDigits = customerMobile.replace(/\D/g, '');
+    const payload = {
+      customerName: customerName.trim() || undefined,
+      customerMobile: mobileDigits,
+      items: cart.map((c) => ({
+        productId: c.product.id,
+        quantity: c.quantity,
+      })),
+      discountAmount: toNumber(discountAmount),
+      payment: {
+        method,
+        amount: Number(grandTotal.toFixed(2)),
+      },
+    };
+
+    const res = await fetch(`${apiBase}/sales`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || 'Checkout failed');
+
+    localStorage.setItem(
+      `saleCustomer:${data.id}`,
+      JSON.stringify({
+        name: customerName.trim(),
+        mobile: mobileDigits,
+      }),
+    );
+
+    return data as SaleResponse;
+  }
+
+  async function finalizeSale(method: 'CASH' | 'UPI' | 'CARD' | 'OTHERS', autoWhatsApp: boolean) {
+    setLoading(true);
+    setError('');
+    try {
+      if (method === 'CASH') await openCashboxIfConfigured();
+
+      const data = await createSaleOnServer(method);
+      const snapshot = buildReceiptFromSale(String(data.id), method);
+
+      setLastSale(data);
+      setReceipt(snapshot);
+      setOkMessage('Sale saved to database successfully');
+      setCart([]);
+      setAmountReceived(0);
+      setWhatsappSent(false);
+
+      if (autoWhatsApp && getWhatsAppSettings().autoSendOnOnlinePayment) {
+        const wa = await sendReceiptViaWhatsApp(snapshot, 'sales-online', true);
+        setWhatsappSent(wa.ok);
+        if (!wa.ok) setError(wa.error);
+      }
+    } catch (e: any) {
+      setError(e?.message || 'Checkout failed');
+    } finally {
+      setLoading(false);
+      setShowPhonePe(false);
+      setPendingInvoiceId('');
+    }
+  }
+
   async function checkout() {
     setError('');
     setOkMessage('');
     setLastSale(null);
-    setWhatsappUrl('');
+    setReceipt(null);
+    setWhatsappSent(false);
 
     const mobileDigits = customerMobile.replace(/\D/g, '');
     if (!mobileDigits) {
@@ -229,78 +300,35 @@ export default function SalesPage({ token, user, onLogout }: Props) {
       setError('Cart is empty');
       return;
     }
-
     if (paymentType === 'CASH' && toNumber(amountReceived) < grandTotal) {
       setError('Amount received cannot be less than total');
       return;
     }
 
-    try {
-      setLoading(true);
-
-      if (paymentType === 'CASH') {
-        await openCashboxIfConfigured();
-      }
-
-      const finalMethod: 'CASH' | 'UPI' | 'CARD' | 'OTHERS' =
-        paymentType === 'CASH'
-          ? 'CASH'
-          : paymentType === 'ONLINE'
-          ? onlineMode
-          : 'OTHERS';
-
-      const payload = {
-        customerName: customerName.trim() || undefined,
-        customerMobile: mobileDigits,
-        items: cart.map((c) => ({
-          productId: c.product.id,
-          quantity: c.quantity,
-        })),
-        discountAmount: toNumber(discountAmount),
-        payment: {
-          method: finalMethod,
-          amount: Number(grandTotal.toFixed(2)),
-        },
-      };
-
-      const res = await fetch(`${apiBase}/sales`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Checkout failed');
-
-      setLastSale(data);
-      setOkMessage('Sale created successfully');
-      setCart([]);
-      setAmountReceived(0);
-
-      localStorage.setItem(
-        `saleCustomer:${data.id}`,
-        JSON.stringify({
-          name: customerName.trim(),
-          mobile: mobileDigits,
-        }),
-      );
-
-      const receiptUrl = `${window.location.origin}/sales-history?saleId=${data.id}`;
-      const waNumber = normalizeMobileForWhatsApp(mobileDigits);
-      const waText = encodeURIComponent(
-        `Thank you for shopping at Megamart.${customerName ? `\nCustomer: ${customerName}` : ''}\nInvoice: ${receiptUrl}\nAmount: ₹${Number(data.totalAmount ?? grandTotal).toFixed(2)}`,
-      );
-      setWhatsappUrl(`https://wa.me/${waNumber}?text=${waText}`);
-
-      navigate(`/sales-history?saleId=${data.id}`);
-    } catch (e: any) {
-      setError(e?.message || 'Checkout failed');
-    } finally {
-      setLoading(false);
+    if (paymentType === 'ONLINE') {
+      // PhonePe / UPI QR first; sale is written to DB only after payment confirmation
+      setOnlineMode('UPI');
+      setPendingInvoiceId(createPendingInvoiceId());
+      setShowPhonePe(true);
+      return;
     }
+
+    const method = paymentType === 'CASH' ? 'CASH' : 'OTHERS';
+    await finalizeSale(method, false);
+  }
+
+  async function onPhonePeSuccess() {
+    await finalizeSale('UPI', true);
+  }
+
+  async function sendWhatsAppPdf() {
+    if (!receipt) return;
+    const wa = await sendReceiptViaWhatsApp(receipt, 'sales-manual', true);
+    if (!wa.ok) {
+      setError(wa.error);
+      return;
+    }
+    setWhatsappSent(true);
   }
 
   return (
@@ -308,12 +336,15 @@ export default function SalesPage({ token, user, onLogout }: Props) {
       <div className="page-header">
         <div>
           <h1 className="page-title">New Sale</h1>
-          <p className="page-subtitle">Barcode-first checkout with customer capture</p>
+          <p className="page-subtitle">
+            DB-backed checkout · Cash/Others print PDF manually · Online uses PhonePe QR then WhatsApp PDF
+          </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <div className="top-links">
             <Link to="/sales">New Sale</Link>
             <Link to="/sales-history">Sales History</Link>
+            <Link to="/whatsapp">WhatsApp</Link>
           </div>
           <UserMenu user={user} token={token} onLogout={onLogout} />
         </div>
@@ -376,7 +407,7 @@ export default function SalesPage({ token, user, onLogout }: Props) {
             <button onClick={() => void handleBarcodeAdd()}>Add</button>
           </div>
 
-          <h3 style={{ marginTop: 20 }}>Products</h3>
+          <h3 style={{ marginTop: 20 }}>Products (from DB)</h3>
           <div className="card-list" style={{ maxHeight: 360, overflow: 'auto' }}>
             {products.map((p) => (
               <div
@@ -472,39 +503,68 @@ export default function SalesPage({ token, user, onLogout }: Props) {
               onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'ONLINE' | 'OTHERS')}
             >
               <option value="CASH">Cash</option>
-              <option value="ONLINE">Online</option>
+              <option value="ONLINE">Online (PhonePe QR)</option>
               <option value="OTHERS">Others</option>
             </select>
 
             {paymentType === 'ONLINE' && (
-              <select
-                value={onlineMode}
-                onChange={(e) => setOnlineMode(e.target.value as 'UPI' | 'CARD')}
-              >
-                <option value="UPI">UPI</option>
+              <select value={onlineMode} onChange={(e) => setOnlineMode(e.target.value as 'UPI' | 'CARD')}>
+                <option value="UPI">UPI / PhonePe</option>
                 <option value="CARD">Card</option>
               </select>
             )}
 
+            <p className="pay-hint">
+              {paymentType === 'ONLINE'
+                ? 'Shows PhonePe QR → on Payment received, sale is saved to DB and PDF opens for WhatsApp.'
+                : 'Sale saves to DB first. Use Print PDF manually (WhatsApp optional).'}
+            </p>
+
             <button onClick={() => void checkout()} disabled={loading || cart.length === 0}>
-              {loading ? 'Processing...' : 'Checkout'}
+              {loading ? 'Processing...' : paymentType === 'ONLINE' ? 'Pay with PhonePe' : 'Checkout'}
             </button>
           </div>
 
-          {lastSale ? (
+          {lastSale && receipt ? (
             <div className="panel" style={{ marginTop: 12, padding: 12 }}>
-              <div style={{ fontWeight: 700 }}>Sale: {lastSale.id}</div>
+              <div style={{ fontWeight: 700 }}>Sale saved: {lastSale.id}</div>
               <div>Total: ₹{toNumber(lastSale.totalAmount).toFixed(2)}</div>
-              {whatsappUrl ? (
-                <a href={whatsappUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 8 }}>
-                  <button type="button" className="btn-secondary">Send Invoice via WhatsApp</button>
-                </a>
-              ) : null}
+              <div style={{ color: 'var(--muted)', marginTop: 4 }}>
+                {whatsappSent
+                  ? 'PDF receipt prepared for WhatsApp.'
+                  : 'Use Print PDF / Send PDF on WhatsApp below.'}
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                {(paymentType === 'CASH' || paymentType === 'OTHERS' || receipt.payMode !== 'ONLINE') && (
+                  <button type="button" onClick={() => printReceiptPdf(receipt)}>
+                    Print PDF
+                  </button>
+                )}
+                <button type="button" className="btn-secondary" onClick={() => downloadReceiptPdf(receipt)}>
+                  Download PDF
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => void sendWhatsAppPdf()}>
+                  {whatsappSent ? 'Resend PDF on WhatsApp' : 'Send PDF on WhatsApp'}
+                </button>
+              </div>
             </div>
           ) : null}
         </section>
       </div>
+
+      {showPhonePe && pendingInvoiceId ? (
+        <PhonePePaymentModal
+          amount={grandTotal}
+          invoiceId={pendingInvoiceId}
+          customerName={customerName}
+          mobile={customerMobile}
+          onSuccess={() => void onPhonePeSuccess()}
+          onCancel={() => {
+            setShowPhonePe(false);
+            setPendingInvoiceId('');
+          }}
+        />
+      ) : null}
     </div>
   );
 }
-

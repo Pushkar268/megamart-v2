@@ -11,6 +11,7 @@ import UsersPage from './pages/UsersPage';
 import ReportsPage from './pages/ReportsPage';
 import PurchaseOrdersPage from './pages/PurchaseOrdersPage';
 import MastersPage from './pages/MastersPage';
+import WhatsAppPage from './pages/WhatsAppPage';
 
 type UserInfo = {
   id?: string;
@@ -27,6 +28,7 @@ type ModuleAccess = {
   reports: boolean;
   purchaseOrders: boolean;
   masters: boolean;
+  whatsapp: boolean;
 };
 
 const ACCESS_FALLBACK: ModuleAccess = {
@@ -37,20 +39,23 @@ const ACCESS_FALLBACK: ModuleAccess = {
   reports: false,
   purchaseOrders: false,
   masters: false,
+  whatsapp: true,
 };
 
 const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function normalizeAccess(raw: any): ModuleAccess {
   const usersAccess = !!raw?.users;
+  const salesAccess = raw?.sales !== false;
   return {
     products: !!raw?.products,
     inventory: !!raw?.inventory,
-    sales: raw?.sales !== false,
+    sales: salesAccess,
     users: usersAccess,
     reports: !!raw?.reports,
     purchaseOrders: !!raw?.purchaseOrders || !!raw?.purchase_orders,
     masters: !!raw?.masters || usersAccess,
+    whatsapp: raw?.whatsapp !== false && salesAccess,
   };
 }
 
@@ -187,6 +192,7 @@ export default function App() {
           {access.purchaseOrders && <Link to="/purchase-orders">Purchase Orders</Link>}
           {access.masters && <Link to="/masters">Masters</Link>}
           {access.sales && <Link to="/sales">Sales</Link>}
+          {access.whatsapp && <Link to="/whatsapp">WhatsApp</Link>}
           {access.users && <Link to="/users">Users</Link>}
           {access.reports && <Link to="/reports">Reports</Link>}
         </div>
@@ -279,6 +285,21 @@ export default function App() {
             token ? (
               access.sales ? (
                 <SalesHistoryPage token={token} user={safeUser} onLogout={handleLogout} />
+              ) : (
+                <Navigate to={defaultRoute} replace />
+              )
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+
+        <Route
+          path="/whatsapp"
+          element={
+            token ? (
+              access.whatsapp ? (
+                <WhatsAppPage token={token} user={safeUser} onLogout={handleLogout} />
               ) : (
                 <Navigate to={defaultRoute} replace />
               )
