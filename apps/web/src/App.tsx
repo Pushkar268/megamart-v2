@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import './App.css';
 
+import AppShell from './components/AppShell';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import InventoryPage from './pages/InventoryPage';
@@ -61,7 +62,6 @@ function normalizeAccess(raw: any): ModuleAccess {
 
 export default function App() {
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'));
   const [role, setRole] = useState<string>(() => localStorage.getItem('role') || '');
@@ -164,7 +164,7 @@ export default function App() {
     localStorage.setItem('role', roleName);
     localStorage.setItem('user', JSON.stringify(normalizedUser));
 
-    navigate('/products', { replace: true });
+    navigate('/sales', { replace: true });
   };
 
   const handleLogout = () => {
@@ -181,168 +181,96 @@ export default function App() {
     navigate('/login', { replace: true });
   };
 
-  const showTabs = !!token && location.pathname !== '/login';
+  const guarded = (allowed: boolean, element: React.ReactElement) => {
+    if (!token) return <Navigate to="/login" replace />;
+    if (!allowed) return <Navigate to={defaultRoute} replace />;
+    return (
+      <AppShell access={access} user={safeUser} onLogout={handleLogout}>
+        {element}
+      </AppShell>
+    );
+  };
 
   return (
-    <div>
-      {showTabs && (
-        <div className="module-tabs">
-          {access.products && <Link to="/products">Products</Link>}
-          {access.inventory && <Link to="/inventory">Inventory</Link>}
-          {access.purchaseOrders && <Link to="/purchase-orders">Purchase Orders</Link>}
-          {access.masters && <Link to="/masters">Masters</Link>}
-          {access.sales && <Link to="/sales">Sales</Link>}
-          {access.whatsapp && <Link to="/whatsapp">WhatsApp</Link>}
-          {access.users && <Link to="/users">Users</Link>}
-          {access.reports && <Link to="/reports">Reports</Link>}
-        </div>
-      )}
+    <Routes>
+      <Route
+        path="/login"
+        element={token ? <Navigate to={defaultRoute} replace /> : <LoginPage onLogin={handleLogin as any} />}
+      />
 
-      <Routes>
-        <Route
-          path="/login"
-          element={token ? <Navigate to={defaultRoute} replace /> : <LoginPage onLogin={handleLogin as any} />}
-        />
+      <Route
+        path="/products"
+        element={guarded(
+          access.products,
+          <DashboardPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
+      <Route
+        path="/inventory"
+        element={guarded(
+          access.inventory,
+          <InventoryPage
+            token={token!}
+            roleName={safeUser.roleName}
+            user={safeUser}
+            onLogout={handleLogout}
+          />,
+        )}
+      />
+      <Route
+        path="/purchase-orders"
+        element={guarded(
+          access.purchaseOrders,
+          <PurchaseOrdersPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
+      <Route
+        path="/masters"
+        element={guarded(
+          access.masters,
+          <MastersPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
+      <Route
+        path="/sales"
+        element={guarded(access.sales, <SalesPage token={token!} user={safeUser} onLogout={handleLogout} />)}
+      />
+      <Route
+        path="/sales-history"
+        element={guarded(
+          access.sales,
+          <SalesHistoryPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
+      <Route
+        path="/whatsapp"
+        element={guarded(
+          access.whatsapp,
+          <WhatsAppPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
+      <Route
+        path="/users"
+        element={guarded(
+          access.users,
+          <UsersPage
+            token={token!}
+            roleName={safeUser.roleName}
+            user={safeUser}
+            onLogout={handleLogout}
+          />,
+        )}
+      />
+      <Route
+        path="/reports"
+        element={guarded(
+          access.reports,
+          <ReportsPage token={token!} user={safeUser} onLogout={handleLogout} />,
+        )}
+      />
 
-        <Route
-          path="/products"
-          element={
-            token ? (
-              access.products ? (
-                <DashboardPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/inventory"
-          element={
-            token ? (
-              access.inventory ? (
-                <InventoryPage token={token} roleName={safeUser.roleName} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/purchase-orders"
-          element={
-            token ? (
-              access.purchaseOrders ? (
-                <PurchaseOrdersPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/masters"
-          element={
-            token ? (
-              access.masters ? (
-                <MastersPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/sales"
-          element={
-            token ? (
-              access.sales ? (
-                <SalesPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/sales-history"
-          element={
-            token ? (
-              access.sales ? (
-                <SalesHistoryPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/whatsapp"
-          element={
-            token ? (
-              access.whatsapp ? (
-                <WhatsAppPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/users"
-          element={
-            token ? (
-              access.users ? (
-                <UsersPage token={token} roleName={safeUser.roleName} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/reports"
-          element={
-            token ? (
-              access.reports ? (
-                <ReportsPage token={token} user={safeUser} onLogout={handleLogout} />
-              ) : (
-                <Navigate to={defaultRoute} replace />
-              )
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route path="/" element={<Navigate to={token ? defaultRoute : '/login'} replace />} />
-        <Route path="*" element={<Navigate to={token ? defaultRoute : '/login'} replace />} />
-      </Routes>
-    </div>
+      <Route path="/" element={<Navigate to={token ? defaultRoute : '/login'} replace />} />
+      <Route path="*" element={<Navigate to={token ? defaultRoute : '/login'} replace />} />
+    </Routes>
   );
 }
-
