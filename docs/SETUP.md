@@ -77,6 +77,24 @@ Run API and web, then:
 - User list/create responses never include `passwordHash`
 - Change-password requires a letter + number and min length 8
 
+## Tests (Phase 6)
+
+```bash
+cd apps/api
+npm test
+```
+
+Covers: role deny paths, login generic errors / inactive users, login rate limit, report date-range validation.
+
+## Definition of Done (ship checklist)
+
+- [ ] SEC: authn/authz on mutating routes; no secrets in repo/logs
+- [ ] Correct: smoke path passes (health → login → me/access → one domain action)
+- [ ] Tested: `npm test` in `apps/api` green
+- [ ] Observability: request logs present; bodies scrubbed of password/token fields
+- [ ] Deploy: `.env` production values set; `/health` OK behind Nginx/TLS
+- [ ] Rollback path known (PM2 + previous build artifact)
+
 ## Security notes (SEC)
 
 - Never commit `.env` (gitignored). Use `.env.example` only.
@@ -84,6 +102,7 @@ Run API and web, then:
 - Login form does not prefill credentials.
 - Global ValidationPipe: whitelist + forbidNonWhitelisted.
 - Baseline security headers set in API; put HSTS/CSP on Nginx in production.
+- Structured HTTP logs redact password/token/secret fields (SEC-030).
 
 ## Nested `megamart/` folder
 
