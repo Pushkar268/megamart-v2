@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
 import PhonePePaymentModal from '../components/PhonePePaymentModal';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 import {
   createPendingInvoiceId,
   normalizeMobile,
@@ -80,18 +80,14 @@ export default function SalesPage({ token, user, onLogout }: Props) {
   const [pendingInvoiceId, setPendingInvoiceId] = useState('');
   const [whatsappSent, setWhatsappSent] = useState(false);
 
-  const authHeaders: HeadersInit = bearerHeaders(token);
-
   useEffect(() => {
     void Promise.all([fetchProducts(), fetchCustomers()]);
-  }, []);
+  }, [token]);
 
   async function fetchProducts() {
     try {
       setError('');
-      const res = await fetch(`${apiBase}/products`, { headers: authHeaders });
-      if (!res.ok) throw new Error('Failed to load products');
-      const data = await res.json();
+      const data = await apiFetch<Product[]>('/products', { token });
       setProducts(Array.isArray(data) ? data : []);
     } catch (e: any) {
       setError(e?.message || 'Failed to load products');
@@ -100,9 +96,7 @@ export default function SalesPage({ token, user, onLogout }: Props) {
 
   async function fetchCustomers() {
     try {
-      const res = await fetch(`${apiBase}/customers`, { headers: authHeaders });
-      const data = await res.json().catch(() => []);
-      if (!res.ok) return;
+      const data = await apiFetch<Customer[]>('/customers', { token });
       setCustomers(Array.isArray(data) ? data : []);
     } catch {
       // non-blocking
@@ -213,7 +207,7 @@ export default function SalesPage({ token, user, onLogout }: Props) {
     const mobileDigits = customerMobile.replace(/\D/g, '');
     const payload = {
       customerName: customerName.trim() || undefined,
-      customerMobile: mobileDigits,
+      customerMobile: mobileDigits || undefined,
       items: cart.map((c) => ({
         productId: c.product.id,
         quantity: c.quantity,
@@ -225,17 +219,18 @@ export default function SalesPage({ token, user, onLogout }: Props) {
       },
     };
 
-    const res = await fetch(`${apiBase}/sales`, {
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `sale-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+    const data = await apiFetch<SaleResponse>('/sales', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders,
-      },
+      token,
+      json: true,
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.message || 'Checkout failed');
 
     localStorage.setItem(
       `saleCustomer:${data.id}`,
@@ -245,7 +240,7 @@ export default function SalesPage({ token, user, onLogout }: Props) {
       }),
     );
 
-    return data as SaleResponse;
+    return data;
   }
 
   async function finalizeSale(method: 'CASH' | 'UPI' | 'CARD' | 'OTHERS', autoWhatsApp: boolean) {
