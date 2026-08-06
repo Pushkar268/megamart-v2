@@ -1,0 +1,226 @@
+name: Deploy
+
+# Flow
+#   develop → test/build → Stage (auto)
+#   main    → test/build → Stage (auto) → GitHub "production" approval (UAT) → Prod
+#   manual  → choose staging / production (prod still requires approval)
+
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      deploy_staging:
+        description: Deploy to staging
+        type: boolean
+        default: true
+      deploy_production:
+        description: Deploy to production (requires GitHub environment approval)
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-and-build:
+    name: Test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      should_stage: ${{ steps.flags.outputs.should_stage }}
+      should_prod: ${{ steps.flags.outputs.should_prod }}
+
+    steps:
+      - name: Decide targets
+        id: flags
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_stage=${{ inputs.deploy_staging }}" >> "$GITHUB_OUTPUT"
+            echo "should_prod=${{ inputs.deploy_production }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref }}" = "refs/heads/develop" ]; then
+            echo "should_stage=true" >> "$GITHUB_OUTPUT"
+            echo "should_prod=false" >> "$GITHUB_OUTPUT"
+          else
+            # main (and default): stage then prod-after-approval
+            echo "should_stage=true" >> "$GITHUB_OUTPUT"
+            echo "should_prod=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Prisma generate
+        working-directory: apps/api
+        run: npx prisma generate
+
+      - name: API tests
+        working-directory: apps/api
+        run: npm test
+
+      - name: Build API
+        working-directory: apps/api
+        run: npm run build
+
+      - name: Build Web
+        working-directory: apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.STAGING_VITE_API_BASE_URL || '/api' }}
+        run: npm run build
+
+      - name: Upload API artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-dist
+          path: |
+            apps/api/dist
+            apps/api/prisma
+            apps/api/package.json
+            apps/api/nest-cli.json
+            apps/api/tsconfig.json
+          retention-days: 7
+
+      - name: Upload Web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 7
+
+  deploy-staging:
+    name: Deploy → Staging
+    needs: test-and-build
+    if: needs.test-and-build.outputs.should_stage == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.APP_URL }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare package
+        run: |
+          chmod +x scripts/prepare-deploy-package.sh scripts/remote-deploy.sh
+          ./scripts/prepare-deploy-package.sh artifacts deploy
+
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Rsync
+        run: |
+          rsync -az --delete \
+            --exclude '.env' \
+            --exclude 'node_modules' \
+            deploy/ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/"
+
+      - name: Remote deploy
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "bash ${{ secrets.DEPLOY_PATH }}/remote-deploy.sh '${{ secrets.DEPLOY_PATH }}' '${{ vars.PM2_APP_NAME || 'megamart-api-stage' }}'"
+
+      - name: Health check
+        run: |
+          URL="${{ secrets.HEALTHCHECK_URL }}"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$URL" | grep -qi ok; then
+              echo "Staging healthy: $URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Staging health check failed: $URL"
+          exit 1
+
+  deploy-production:
+    name: Deploy → Production (after UAT approval)
+    needs: [test-and-build, deploy-staging]
+    # Runs only when prod requested AND staging succeeded (or was not required/skipped)
+    if: |
+      always() &&
+      needs.test-and-build.result == 'success' &&
+      needs.test-and-build.outputs.should_prod == 'true' &&
+      (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
+    runs-on: ubuntu-latest
+    # GitHub Environment "production" must require reviewers = UAT approval gate
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Rebuild web for production API URL
+        working-directory: apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '/api' }}
+        run: |
+          npm run build
+          rm -rf ../../artifacts/web-dist
+          mkdir -p ../../artifacts/web-dist
+          cp -R dist/. ../../artifacts/web-dist/
+
+      - name: Prepare package
+        run: |
+          chmod +x scripts/prepare-deploy-package.sh scripts/remote-deploy.sh
+          ./scripts/prepare-deploy-package.sh artifacts deploy
+
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Rsync
+        run: |
+          rsync -az --delete \
+            --exclude '.env' \
+            --exclude 'node_modules' \
+            deploy/ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/"
+
+      - name: Remote deploy
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "bash ${{ secrets.DEPLOY_PATH }}/remote-deploy.sh '${{ secrets.DEPLOY_PATH }}' '${{ vars.PM2_APP_NAME || 'megamart-api' }}'"
+
+      - name: Health check
+        run: |
+          URL="${{ secrets.HEALTHCHECK_URL }}"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$URL" | grep -qi ok; then
+              echo "Production healthy: $URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Production health check failed: $URL"
+          exit 1
