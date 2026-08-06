@@ -107,7 +107,7 @@ export default function WhatsAppPage({ token, user, onLogout }: Props) {
         <div>
           <h1 className="page-title">WhatsApp</h1>
           <p className="page-subtitle">
-            Compose messages, review PDF receipt sends, and manage auto-send settings
+            Client-side helper (opens WhatsApp). No server-side WhatsApp API — compose, PDF receipt sends, and local settings only.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

@@ -6,7 +6,7 @@ import { ReportsService } from './reports.service';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('ADMIN', 'MANAGER', 'STAFF')
+@Roles('ADMIN', 'MANAGER')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
@@ -40,4 +40,3 @@ export class ReportsController {
     return this.reports.agingReport();
   }
 }
-
