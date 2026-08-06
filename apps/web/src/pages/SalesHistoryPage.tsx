@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -201,25 +201,21 @@ export default function SalesHistoryPage({ token, user, onLogout }: Props) {
 
   const saleIdFromQuery = searchParams.get('saleId') || '';
 
-  const authHeaders: HeadersInit = bearerHeaders(token);
-
   useEffect(() => {
     void loadSales();
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     if (!saleIdFromQuery) return;
     void loadSale(saleIdFromQuery);
-  }, [saleIdFromQuery]);
+  }, [saleIdFromQuery, token]);
 
   async function loadSales() {
     try {
       setLoadingList(true);
       setError('');
-      const res = await fetch(`${apiBase}/sales`, { headers: authHeaders });
-      const data = await res.json().catch(() => []);
-      if (!res.ok) throw new Error('Failed to load sales');
-      const list = Array.isArray(data) ? (data as SaleListItem[]) : [];
+      const data = await apiFetch<SaleListItem[]>('/sales', { token });
+      const list = Array.isArray(data) ? data : [];
       setSales(list);
 
       if (!saleIdFromQuery && list.length > 0) {
@@ -237,10 +233,8 @@ export default function SalesHistoryPage({ token, user, onLogout }: Props) {
     try {
       setLoadingSale(true);
       setError('');
-      const res = await fetch(`${apiBase}/sales/${id}`, { headers: authHeaders });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data) throw new Error('Failed to load sale');
-      setSelectedSale(data as SaleDetails);
+      const data = await apiFetch<SaleDetails>(`/sales/${id}`, { token });
+      setSelectedSale(data);
     } catch (e: any) {
       setError(e?.message || 'Failed to load sale');
       setSelectedSale(null);
