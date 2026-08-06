@@ -1,41 +1,34 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-
-const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+import { apiFetch } from '../lib/api';
 
 export default function LoginPage({
   onLogin,
 }: {
   onLogin: (token: string, roleName: string, userInfo: { fullName: string; email: string; roleName: string }) => void;
 }) {
-  const [email, setEmail] = useState('admin@megamart.com');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [adminMode, setAdminMode] = useState(true);
-  const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      const res = await fetch(`${apiBase}/auth/login`, {
+      const data = await apiFetch<{
+        accessToken: string;
+        user: { fullName: string; email: string; roleName: string };
+      }>('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        json: true,
         body: JSON.stringify({ email, password }),
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err?.message || 'Login failed');
-      }
-
-      const data = await res.json();
       onLogin(data.accessToken, data.user.roleName, {
         fullName: data.user.fullName,
         email: data.user.email,
         roleName: data.user.roleName,
       });
-      navigate(data.user.roleName === 'STAFF' ? '/sales' : '/dashboard', { replace: true });
     } catch (e: any) {
       setError(e?.message || 'Login failed');
     }

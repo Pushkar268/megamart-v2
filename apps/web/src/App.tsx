@@ -13,6 +13,7 @@ import ReportsPage from './pages/ReportsPage';
 import PurchaseOrdersPage from './pages/PurchaseOrdersPage';
 import MastersPage from './pages/MastersPage';
 import WhatsAppPage from './pages/WhatsAppPage';
+import { apiBase, bearerHeaders } from './lib/api';
 
 type UserInfo = {
   id?: string;
@@ -42,8 +43,6 @@ const ACCESS_FALLBACK: ModuleAccess = {
   masters: false,
   whatsapp: true,
 };
-
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function normalizeAccess(raw: any): ModuleAccess {
   const usersAccess = !!raw?.users;
@@ -85,7 +84,7 @@ export default function App() {
     (async () => {
       try {
         const res = await fetch(`${apiBase}/users/me/access`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: bearerHeaders(token),
         });
         if (!res.ok) throw new Error('Failed to load access');
         const data = await res.json();

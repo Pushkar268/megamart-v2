@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -27,7 +28,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function toNum(v: string | number | undefined | null) {
   const n = Number(v ?? 0);
@@ -54,7 +54,7 @@ export default function DashboardPage({ token, user, onLogout }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
 
-  const authHeaders: HeadersInit = { Authorization: `Bearer ${token}` };
+  const authHeaders: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void fetchProducts();
