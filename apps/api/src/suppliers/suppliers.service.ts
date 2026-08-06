@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
@@ -11,29 +16,43 @@ export class SuppliersService {
     return this.prisma.supplier.findMany({ orderBy: { createdAt: 'desc' } });
   }
 
-  create(dto: CreateSupplierDto) {
-    return this.prisma.supplier.create({
-      data: {
-        name: dto.name.trim(),
-        contactNo: dto.contactNo.trim(),
-        address: dto.address?.trim(),
-        gstNo: dto.gstNo?.trim() || undefined,
-      },
-    });
+  async create(dto: CreateSupplierDto) {
+    try {
+      return await this.prisma.supplier.create({
+        data: {
+          name: dto.name.trim(),
+          contactNo: dto.contactNo.trim(),
+          address: dto.address?.trim() || undefined,
+          gstNo: dto.gstNo?.trim() || undefined,
+        },
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException('Supplier GST number already exists');
+      }
+      throw e;
+    }
   }
 
   async update(id: string, dto: UpdateSupplierDto) {
     const exists = await this.prisma.supplier.findUnique({ where: { id } });
     if (!exists) throw new NotFoundException('Supplier not found');
 
-    return this.prisma.supplier.update({
-      where: { id },
-      data: {
-        name: dto.name?.trim(),
-        contactNo: dto.contactNo?.trim(),
-        address: dto.address?.trim(),
-        gstNo: dto.gstNo?.trim(),
-      },
-    });
+    try {
+      return await this.prisma.supplier.update({
+        where: { id },
+        data: {
+          name: dto.name?.trim(),
+          contactNo: dto.contactNo?.trim(),
+          address: dto.address?.trim(),
+          gstNo: dto.gstNo?.trim(),
+        },
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException('Supplier GST number already exists');
+      }
+      throw e;
+    }
   }
 }
