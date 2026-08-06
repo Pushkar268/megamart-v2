@@ -58,7 +58,7 @@ Run API and web, then:
      -d '{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD"}'
    ```
 
-   Expect JSON with `accessToken` and `user`.
+   Expect JSON with `accessToken` and `user`. After ~20 failed attempts from the same IP/email you receive `429`.
 
 3. **Authenticated call**
 
@@ -69,6 +69,13 @@ Run API and web, then:
    ```
 
 4. In the browser: open `/login`, sign in, confirm redirect into the app shell.
+
+## Auth notes (Phase 1)
+
+- JWT lifetime: `JWT_EXPIRES_IN` (default `8h`)
+- Login rate limit: `LOGIN_RATE_MAX` / `LOGIN_RATE_WINDOW_MS`
+- User list/create responses never include `passwordHash`
+- Change-password requires a letter + number and min length 8
 
 ## Security notes (SEC)
 

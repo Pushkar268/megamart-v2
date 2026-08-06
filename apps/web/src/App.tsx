@@ -13,7 +13,7 @@ import ReportsPage from './pages/ReportsPage';
 import PurchaseOrdersPage from './pages/PurchaseOrdersPage';
 import MastersPage from './pages/MastersPage';
 import WhatsAppPage from './pages/WhatsAppPage';
-import { apiBase, bearerHeaders } from './lib/api';
+import { apiFetch, clearSession } from './lib/api';
 
 type UserInfo = {
   id?: string;
@@ -83,28 +83,25 @@ export default function App() {
 
     (async () => {
       try {
-        const res = await fetch(`${apiBase}/users/me/access`, {
-          headers: bearerHeaders(token),
-        });
-        if (!res.ok) throw new Error('Failed to load access');
-        const data = await res.json();
+        const data = await apiFetch('/users/me/access', { token });
         const normalized = normalizeAccess(data);
         setAccess(normalized);
         localStorage.setItem('access', JSON.stringify(normalized));
-      } catch {
-        const cached = localStorage.getItem('access');
-        if (cached) {
-          try {
-            setAccess(normalizeAccess(JSON.parse(cached)));
-            return;
-          } catch {
-            // ignore
-          }
+      } catch (e: any) {
+        // SEC-013: do not keep privileged cached access after auth failure
+        if (e?.status === 401) {
+          clearSession();
+          setToken(null);
+          setRole('');
+          setUser(null);
+          setAccess(ACCESS_FALLBACK);
+          navigate('/login', { replace: true });
+          return;
         }
         setAccess(ACCESS_FALLBACK);
       }
     })();
-  }, [token]);
+  }, [token, navigate]);
 
   const safeUser: UserInfo = useMemo(
     () =>
@@ -171,12 +168,7 @@ export default function App() {
     setRole('');
     setUser(null);
     setAccess(ACCESS_FALLBACK);
-
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    localStorage.removeItem('user');
-    localStorage.removeItem('access');
-
+    clearSession();
     navigate('/login', { replace: true });
   };
 
