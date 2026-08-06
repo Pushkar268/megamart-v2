@@ -3,6 +3,12 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
 
+type JwtPayload = {
+  sub: string;
+  email?: string;
+  roleId?: string;
+};
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private readonly prisma: PrismaService) {
@@ -13,15 +19,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: any) {
+  async validate(payload: JwtPayload) {
+    if (!payload?.sub) return null;
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: { role: true },
     });
 
-    if (!user) return null;
+    // SEC-009 / SEC-016: reject missing or inactive accounts
+    if (!user || user.status !== 'ACTIVE') return null;
 
     return {
+      sub: user.id,
       userId: user.id,
       email: user.email,
       roleId: user.roleId,
@@ -29,4 +39,3 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     };
   }
 }
-

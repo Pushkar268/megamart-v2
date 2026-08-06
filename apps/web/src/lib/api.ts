@@ -27,7 +27,7 @@ export class ApiError extends Error {
   }
 }
 
-function clearSession() {
+export function clearSession() {
   localStorage.removeItem('token');
   localStorage.removeItem('role');
   localStorage.removeItem('user');
@@ -79,6 +79,10 @@ export async function apiFetch<T = unknown>(
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
       window.location.assign('/login');
     }
+  }
+
+  if (res.status === 403) {
+    // leave session; caller handles insufficient permissions
   }
 
   const data = await res.json().catch(() => ({}));

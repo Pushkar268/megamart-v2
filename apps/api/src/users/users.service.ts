@@ -79,8 +79,26 @@ export class UsersService {
   }
 
   async listUsers() {
+    // SEC-030: never expose passwordHash
     return this.prisma.user.findMany({
-      include: { role: true, moduleAccess: true },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        status: true,
+        createdAt: true,
+        role: { select: { id: true, name: true } },
+        moduleAccess: {
+          select: {
+            products: true,
+            inventory: true,
+            sales: true,
+            users: true,
+            reports: true,
+            purchaseOrders: true,
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -91,18 +109,19 @@ export class UsersService {
     });
     if (!role) throw new BadRequestException('Invalid role');
 
+    const email = dto.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+      where: { email },
     });
     if (existing) throw new BadRequestException('Email already exists');
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await bcrypt.hash(dto.password, 12);
     const base = this.defaultAccessForRole(role.name);
 
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
-        fullName: dto.fullName,
-        email: dto.email.toLowerCase(),
+        fullName: dto.fullName.trim(),
+        email,
         passwordHash,
         roleId: role.id,
         moduleAccess: {
@@ -116,8 +135,27 @@ export class UsersService {
           },
         },
       },
-      include: { role: true, moduleAccess: true },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        status: true,
+        createdAt: true,
+        role: { select: { id: true, name: true } },
+        moduleAccess: {
+          select: {
+            products: true,
+            inventory: true,
+            sales: true,
+            users: true,
+            reports: true,
+            purchaseOrders: true,
+          },
+        },
+      },
     });
+
+    return user;
   }
 
   async getUserAccess(userId?: string, roleName?: string, email?: string) {
