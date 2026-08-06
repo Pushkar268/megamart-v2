@@ -1,40 +1,43 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsEmail,
+  IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
   ValidateNested,
-  IsInt,
 } from 'class-validator';
 
 class CreatePurchaseOrderItemDto {
-  @IsString()
-  @IsNotEmpty()
-  productId: string;
+  @IsUUID()
+  productId!: string;
 
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  quantity: number;
+  quantity!: number;
 
   @Type(() => Number)
+  @IsNumber()
   @Min(0)
-  unitCost: number;
+  unitCost!: number;
 }
 
 export class CreatePurchaseOrderDto {
   @IsString()
   @IsNotEmpty()
-  supplierName: string;
+  supplierName!: string;
 
   @IsOptional()
   @IsString()
   supplierMobile?: string;
 
   @IsOptional()
-  @IsString()
+  @IsEmail()
   supplierEmail?: string;
 
   @IsOptional()
@@ -44,5 +47,5 @@ export class CreatePurchaseOrderDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreatePurchaseOrderItemDto)
-  items: CreatePurchaseOrderItemDto[];
+  items!: CreatePurchaseOrderItemDto[];
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import UserMenu from '../components/UserMenu';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -42,7 +42,6 @@ export default function InventoryPage({ token, roleName, user, onLogout }: Props
   const [ok, setOk] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const headers: HeadersInit = bearerHeaders(token);
   const canAdjust = roleName === 'ADMIN' || roleName === 'MANAGER';
 
   const totalUnits = useMemo(
@@ -54,9 +53,7 @@ export default function InventoryPage({ token, roleName, user, onLogout }: Props
     try {
       setLoading(true);
       setError('');
-      const res = await fetch(`${apiBase}/products`, { headers });
-      const data = await res.json().catch(() => []);
-      if (!res.ok) throw new Error(data?.message || 'Failed to load inventory');
+      const data = await apiFetch<Product[]>('/products', { token });
       const list = Array.isArray(data) ? data : [];
       setProducts(list);
       if (!selectedProductId && list.length > 0) setSelectedProductId(list[0].id);
@@ -69,7 +66,7 @@ export default function InventoryPage({ token, roleName, user, onLogout }: Props
 
   useEffect(() => {
     void loadProducts();
-  }, []);
+  }, [token]);
 
   async function adjustInventory(e: FormEvent) {
     e.preventDefault();
@@ -90,17 +87,16 @@ export default function InventoryPage({ token, roleName, user, onLogout }: Props
     }
 
     try {
-      const res = await fetch(`${apiBase}/inventory/adjust`, {
+      await apiFetch('/inventory/adjust', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
+        token,
+        json: true,
         body: JSON.stringify({
           productId: selectedProductId,
           delta: Number(delta),
           reason: reason.trim() || 'Manual adjustment',
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Adjustment failed');
       setOk('Inventory updated');
       setDelta(0);
       await loadProducts();

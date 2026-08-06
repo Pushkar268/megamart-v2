@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = { id?: string; fullName: string; email: string; roleName?: string };
 type Product = { id: string; name: string; sku: string };
@@ -66,46 +66,52 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
-  const authHeaders: HeadersInit = bearerHeaders(token);
+  const canManage =
+    (user.roleName || '').toUpperCase() === 'ADMIN' ||
+    (user.roleName || '').toUpperCase() === 'MANAGER';
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [token]);
 
   async function load() {
     setError('');
-
-    const [pRes, oRes, sRes] = await Promise.all([
-      fetch(`${apiBase}/products`, { headers: authHeaders }),
-      fetch(`${apiBase}/purchase-orders`, { headers: authHeaders }),
-      fetch(`${apiBase}/suppliers`, { headers: authHeaders }),
-    ]);
-
-    const pData = await pRes.json().catch(() => []);
-    const oData = await oRes.json().catch(() => []);
-    const sData = await sRes.json().catch(() => []);
-
-    if (pRes.ok) setProducts(Array.isArray(pData) ? pData : []);
-    else setError((pData as any)?.message || 'Failed to load products');
-
-    if (oRes.ok) setOrders(Array.isArray(oData) ? oData : []);
-    else setError((oData as any)?.message || 'Failed to load purchase orders');
-
-    if (sRes.ok) setSuppliers(Array.isArray(sData) ? sData : []);
+    try {
+      const [pData, oData, sData] = await Promise.all([
+        apiFetch<Product[]>('/products', { token }),
+        apiFetch<PO[]>('/purchase-orders', { token }),
+        apiFetch<
+          Array<{
+            id: string;
+            name: string;
+            contactNo?: string;
+            address?: string | null;
+            gstNo?: string | null;
+          }>
+        >('/suppliers', { token }),
+      ]);
+      setProducts(Array.isArray(pData) ? pData : []);
+      setOrders(Array.isArray(oData) ? oData : []);
+      setSuppliers(Array.isArray(sData) ? sData : []);
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load purchase orders');
+    }
   }
 
   async function createPO() {
     try {
       setError('');
       setOk('');
+      if (!canManage) throw new Error('Only ADMIN/MANAGER can create purchase orders');
 
       const items = rows.filter((r) => r.productId && r.quantity > 0);
       if (!supplierName.trim()) throw new Error('Supplier name is required');
       if (!items.length) throw new Error('Add at least one item');
 
-      const res = await fetch(`${apiBase}/purchase-orders`, {
+      await apiFetch('/purchase-orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        token,
+        json: true,
         body: JSON.stringify({
           supplierName: supplierName.trim(),
           supplierMobile: supplierMobile.trim() || undefined,
@@ -114,9 +120,6 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
           items,
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Failed to create PO');
 
       setSupplierName('');
       setSupplierMobile('');
@@ -164,6 +167,7 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
     try {
       setError('');
       setOk('');
+      if (!canManage) throw new Error('Only ADMIN/MANAGER can receive purchase orders');
 
       const payloadItems = Object.values(receiveRows).filter((r) => Number(r.qtyReceived) > 0);
       if (!payloadItems.length) throw new Error('Enter qty received for at least one row');
@@ -172,9 +176,16 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
         if (!row.batchNo.trim()) throw new Error('Batch no is required for all received rows');
       }
 
-      const res = await fetch(`${apiBase}/purchase-orders/${po.id}/receive`, {
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `recv-${po.id}-${Date.now()}`;
+
+      await apiFetch(`/purchase-orders/${po.id}/receive`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        token,
+        json: true,
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({
           items: payloadItems.map((r) => ({
             purchaseOrderItemId: r.purchaseOrderItemId,
@@ -187,9 +198,6 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
           })),
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Failed to receive PO');
 
       setSelectedPoId(null);
       setReceiveRows({});
