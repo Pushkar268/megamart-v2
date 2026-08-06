@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/http-exception.filter';
+import { RequestLoggingInterceptor } from './common/request-logging.interceptor';
 
 function parseCorsOrigins(): string[] | boolean {
   const raw = process.env.CORS_ORIGINS?.trim();
@@ -51,6 +52,7 @@ async function bootstrap() {
   );
 
   app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalInterceptors(new RequestLoggingInterceptor());
 
   // SEC-023 baseline headers (full CSP/HSTS belong on the reverse proxy in prod)
   app.use((_req, res, next) => {
