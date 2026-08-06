@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -57,7 +58,6 @@ type StoredCustomer = {
   mobile?: string;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function toNumber(v: string | number | undefined | null) {
   if (v === undefined || v === null) return 0;
@@ -201,9 +201,7 @@ export default function SalesHistoryPage({ token, user, onLogout }: Props) {
 
   const saleIdFromQuery = searchParams.get('saleId') || '';
 
-  const authHeaders: HeadersInit = {
-    Authorization: `Bearer ${token}`,
-  };
+  const authHeaders: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void loadSales();

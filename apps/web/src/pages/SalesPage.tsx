@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import UserMenu from '../components/UserMenu';
 import PhonePePaymentModal from '../components/PhonePePaymentModal';
+import { apiBase, bearerHeaders } from '../lib/api';
 import {
   createPendingInvoiceId,
   normalizeMobile,
@@ -48,7 +49,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 const cashboxOpenUrl = import.meta.env.VITE_CASHBOX_OPEN_URL || '';
 
 function toNumber(v: string | number | undefined | null) {
@@ -80,9 +80,7 @@ export default function SalesPage({ token, user, onLogout }: Props) {
   const [pendingInvoiceId, setPendingInvoiceId] = useState('');
   const [whatsappSent, setWhatsappSent] = useState(false);
 
-  const authHeaders: HeadersInit = {
-    Authorization: `Bearer ${token}`,
-  };
+  const authHeaders: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void Promise.all([fetchProducts(), fetchCustomers()]);

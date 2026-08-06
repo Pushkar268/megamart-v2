@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -28,7 +29,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export default function MastersPage({ token, user, onLogout }: Props) {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -44,9 +44,7 @@ export default function MastersPage({ token, user, onLogout }: Props) {
   const [supplierAddress, setSupplierAddress] = useState('');
   const [supplierGstNo, setSupplierGstNo] = useState('');
 
-  const authHeaders: HeadersInit = {
-    Authorization: `Bearer ${token}`,
-  };
+  const authHeaders: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void loadAll();

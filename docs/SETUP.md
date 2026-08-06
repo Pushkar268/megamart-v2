@@ -1,14 +1,83 @@
 # Setup
 
 ## Prereqs
+
 - Node.js 20 LTS
 - npm
-- PostgreSQL (RDS or local)
+- PostgreSQL (local or RDS)
+
+Standards: see root [`AGENTS.md`](../AGENTS.md) and skill [`skills/secure-web-app`](../skills/secure-web-app/).
+
+## Source of truth
+
+- API: `apps/api` (NestJS + Prisma)
+- Web: `apps/web` (React + Vite)
 
 ## API (local)
-1. `cd apps/api`
-2. `npm install`
-3. `cp .env.example .env` and update values
-4. `npm run dev`
 
-Health check: `http://localhost:3000/health`
+```bash
+cd apps/api
+npm install
+cp .env.example .env   # set DATABASE_URL and JWT_SECRET
+npx prisma generate
+npx prisma migrate deploy   # or migrate dev if developing schema
+npm run dev
+```
+
+- Health: `GET http://localhost:3000/health` → `{ "status": "ok" }`
+- Default port: `3000` (`PORT` in `.env`)
+- CORS: set `CORS_ORIGINS` (comma-separated). Local Vite origins are the default if unset.
+
+## Web (local)
+
+```bash
+cd apps/web
+npm install
+cp .env.example .env   # VITE_API_BASE_URL=/api
+npm run dev
+```
+
+- App: `http://localhost:5173`
+- Vite proxies `/api/*` → `http://localhost:3000/*` (see `vite.config.ts`)
+
+## Smoke path (Phase 0)
+
+Run API and web, then:
+
+1. **Health**
+
+   ```bash
+   curl -s http://localhost:3000/health
+   ```
+
+2. **Login** (replace credentials with a seeded user)
+
+   ```bash
+   curl -s -X POST http://localhost:3000/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD"}'
+   ```
+
+   Expect JSON with `accessToken` and `user`.
+
+3. **Authenticated call**
+
+   ```bash
+   TOKEN='paste_access_token'
+   curl -s http://localhost:3000/users/me/access \
+     -H "Authorization: Bearer $TOKEN"
+   ```
+
+4. In the browser: open `/login`, sign in, confirm redirect into the app shell.
+
+## Security notes (SEC)
+
+- Never commit `.env` (gitignored). Use `.env.example` only.
+- Production requires a strong `JWT_SECRET` (API refuses default secret when `NODE_ENV=production`).
+- Login form does not prefill credentials.
+- Global ValidationPipe: whitelist + forbidNonWhitelisted.
+- Baseline security headers set in API; put HSTS/CSP on Nginx in production.
+
+## Nested `megamart/` folder
+
+Ignore for day-to-day work. Use root `apps/api` and `apps/web` only.

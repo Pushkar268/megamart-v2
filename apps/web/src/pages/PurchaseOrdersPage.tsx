@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = { id?: string; fullName: string; email: string; roleName?: string };
 type Product = { id: string; name: string; sku: string };
@@ -39,7 +40,6 @@ type ReceiveRow = {
 
 type Props = { token: string; user: UserInfo; onLogout: () => void };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -66,7 +66,7 @@ export default function PurchaseOrdersPage({ token, user, onLogout }: Props) {
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
-  const authHeaders: HeadersInit = { Authorization: `Bearer ${token}` };
+  const authHeaders: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void load();

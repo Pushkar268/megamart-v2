@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -27,8 +28,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
-
 function toNum(v: string | number | undefined | null) {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
@@ -43,7 +42,7 @@ export default function InventoryPage({ token, roleName, user, onLogout }: Props
   const [ok, setOk] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const headers: HeadersInit = { Authorization: `Bearer ${token}` };
+  const headers: HeadersInit = bearerHeaders(token);
   const canAdjust = roleName === 'ADMIN' || roleName === 'MANAGER';
 
   const totalUnits = useMemo(

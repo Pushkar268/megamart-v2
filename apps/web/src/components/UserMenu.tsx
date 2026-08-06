@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -13,7 +14,6 @@ type Props = {
   token?: string | null;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export default function UserMenu({ user, onLogout, token }: Props) {
   const [open, setOpen] = useState(false);
@@ -44,17 +44,12 @@ export default function UserMenu({ user, onLogout, token }: Props) {
 
     try {
       setLoading(true);
-      const res = await fetch(`${apiBase}/auth/change-password`, {
+      await apiFetch('/auth/change-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        token,
+        json: true,
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Failed to change password');
 
       setMsg('Password changed successfully.');
       setCurrentPassword('');

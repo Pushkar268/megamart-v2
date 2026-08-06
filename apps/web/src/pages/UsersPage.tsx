@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -34,7 +35,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function normalizeAccess(v: any): AccessLevel {
   if (v === true) return 'FULL';
@@ -58,7 +58,7 @@ export default function UsersPage({ token, roleName, user, onLogout }: Props) {
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
-  const headers: HeadersInit = { Authorization: `Bearer ${token}` };
+  const headers: HeadersInit = bearerHeaders(token);
 
   const normalizedRole = (roleName || '').toUpperCase();
   const canManageUsers = normalizedRole === 'ADMIN' || normalizedRole === 'MANAGER';

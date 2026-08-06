@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
+import { apiBase, bearerHeaders } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -63,7 +64,6 @@ type Props = {
   onLogout: () => void;
 };
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -100,7 +100,7 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
   const [loadingProfitLoss, setLoadingProfitLoss] = useState(false);
   const [loadingAging, setLoadingAging] = useState(false);
 
-  const headers: HeadersInit = { Authorization: `Bearer ${token}` };
+  const headers: HeadersInit = bearerHeaders(token);
 
   useEffect(() => {
     void loadSalesSummary();
