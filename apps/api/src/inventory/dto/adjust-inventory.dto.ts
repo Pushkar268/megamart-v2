@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class AdjustInventoryDto {
   @IsUUID()
@@ -11,9 +18,11 @@ export class AdjustInventoryDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   reason!: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   notes?: string;
 }

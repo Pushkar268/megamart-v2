@@ -1,12 +1,58 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, PurchaseOrder } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { ReceivePurchaseOrderDto } from './dto/receive-purchase-order.dto';
 
+const poInclude = {
+  items: { include: { product: true } },
+  createdBy: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      status: true,
+      role: { select: { id: true, name: true } },
+    },
+  },
+} as const;
+
 @Injectable()
 export class PurchaseOrdersService {
+  /** In-memory receive idempotency for single instance (SEC / replay). */
+  private readonly receiveKeys = new Map<string, { at: number; poId: string }>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private consumeIdempotencyKey(key: string | undefined, poId: string) {
+    if (!key) return;
+    const normalized = key.trim().slice(0, 128);
+    if (!normalized) return;
+
+    const existing = this.receiveKeys.get(normalized);
+    if (existing && existing.poId === poId && Date.now() - existing.at < 24 * 60 * 60 * 1000) {
+      throw new ConflictException('Duplicate receive request (idempotency key)');
+    }
+  }
+
+  private storeIdempotencyKey(key: string | undefined, poId: string) {
+    if (!key) return;
+    const normalized = key.trim().slice(0, 128);
+    if (!normalized) return;
+    this.receiveKeys.set(normalized, { at: Date.now(), poId });
+
+    if (this.receiveKeys.size > 5000) {
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      for (const [k, v] of this.receiveKeys) {
+        if (v.at < cutoff) this.receiveKeys.delete(k);
+      }
+    }
+  }
 
   private async generatePoNumber(tx: Prisma.TransactionClient) {
     const now = new Date();
@@ -29,7 +75,7 @@ export class PurchaseOrdersService {
     if (!dto.items?.length) throw new BadRequestException('At least one item is required');
     if (!dto.supplierName?.trim()) throw new BadRequestException('Supplier name is required');
 
-    const productIds = dto.items.map((i) => i.productId);
+    const productIds = [...new Set(dto.items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
     });
@@ -69,14 +115,14 @@ export class PurchaseOrdersService {
           createdById: userId,
           items: { create: items },
         },
-        include: { items: { include: { product: true } }, createdBy: true },
+        include: poInclude,
       });
     });
   }
 
   async list() {
     return this.prisma.purchaseOrder.findMany({
-      include: { items: { include: { product: true } }, createdBy: true },
+      include: poInclude,
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -84,26 +130,39 @@ export class PurchaseOrdersService {
   async getById(id: string) {
     const po = await this.prisma.purchaseOrder.findUnique({
       where: { id },
-      include: { items: { include: { product: true } }, createdBy: true },
+      include: poInclude,
     });
 
     if (!po) throw new NotFoundException('Purchase order not found');
     return po;
   }
 
-  async receive(id: string, dto: ReceivePurchaseOrderDto) {
-    const po = await this.prisma.purchaseOrder.findUnique({
-      where: { id },
-      include: { items: true },
-    });
-
-    if (!po) throw new NotFoundException('Purchase order not found');
+  async receive(id: string, dto: ReceivePurchaseOrderDto, idempotencyKey?: string) {
     if (!dto.items?.length) throw new BadRequestException('At least one receive row is required');
 
-    return this.prisma.$transaction(async (tx) => {
+    this.consumeIdempotencyKey(idempotencyKey, id);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+
+      if (!po) throw new NotFoundException('Purchase order not found');
+      if (po.status === 'RECEIVED') {
+        throw new ConflictException('Purchase order already fully received');
+      }
+      if (po.status === 'CANCELLED') {
+        throw new BadRequestException('Cannot receive a cancelled purchase order');
+      }
+
       for (const incoming of dto.items) {
-        const poItem = po.items.find((x) => x.id === incoming.purchaseOrderItemId);
-        if (!poItem) throw new BadRequestException(`Invalid item: ${incoming.purchaseOrderItemId}`);
+        const poItem = await tx.purchaseOrderItem.findUnique({
+          where: { id: incoming.purchaseOrderItemId },
+        });
+        if (!poItem || poItem.purchaseOrderId !== po.id) {
+          throw new BadRequestException(`Invalid item: ${incoming.purchaseOrderItemId}`);
+        }
 
         const qtyReceived = Number(incoming.qtyReceived);
         const pending = Number(poItem.quantity || 0) - Number(poItem.receivedQty || 0);
@@ -185,13 +244,20 @@ export class PurchaseOrdersService {
       const totalReceived = latest.items.reduce((s, i) => s + Number(i.receivedQty || 0), 0);
 
       const status: PurchaseOrder['status'] =
-        totalReceived === 0 ? 'SENT' : totalReceived < totalOrdered ? 'PARTIALLY_RECEIVED' : 'RECEIVED';
+        totalReceived === 0
+          ? 'SENT'
+          : totalReceived < totalOrdered
+            ? 'PARTIALLY_RECEIVED'
+            : 'RECEIVED';
 
       return tx.purchaseOrder.update({
         where: { id: po.id },
         data: { status },
-        include: { items: { include: { product: true } }, createdBy: true },
+        include: poInclude,
       });
     });
+
+    this.storeIdempotencyKey(idempotencyKey, id);
+    return result;
   }
 }

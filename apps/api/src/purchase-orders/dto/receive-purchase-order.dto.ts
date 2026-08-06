@@ -3,18 +3,20 @@ import {
   IsArray,
   IsDateString,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
   ValidateNested,
 } from 'class-validator';
 
 class ReceivePurchaseOrderItemDto {
-  @IsString()
-  purchaseOrderItemId: string;
+  @IsUUID()
+  purchaseOrderItemId!: string;
 
   @IsString()
-  batchNo: string;
+  batchNo!: string;
 
   @IsOptional()
   @IsDateString()
@@ -27,21 +29,23 @@ class ReceivePurchaseOrderItemDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  qtyReceived: number;
+  qtyReceived!: number;
 
   @Type(() => Number)
+  @IsNumber()
   @Min(0)
-  unitCost: number;
+  unitCost!: number;
 
+  @IsOptional()
   @Type(() => Number)
+  @IsNumber()
   @Min(0)
-  totalCost: number;
+  totalCost?: number;
 }
 
 export class ReceivePurchaseOrderDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ReceivePurchaseOrderItemDto)
-  items: ReceivePurchaseOrderItemDto[];
+  items!: ReceivePurchaseOrderItemDto[];
 }
-
