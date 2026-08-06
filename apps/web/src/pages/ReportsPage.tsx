@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -100,8 +100,6 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
   const [loadingProfitLoss, setLoadingProfitLoss] = useState(false);
   const [loadingAging, setLoadingAging] = useState(false);
 
-  const headers: HeadersInit = bearerHeaders(token);
-
   useEffect(() => {
     void loadSalesSummary();
     void loadLowStock();
@@ -109,23 +107,21 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     void loadPaymentModeSummary();
     void loadProfitLoss();
     void loadAging();
-  }, []);
+  }, [token]);
 
   async function loadSalesSummary() {
     try {
       setLoadingSummary(true);
       setError('');
-      const res = await fetch(
-        `${apiBase}/reports/sales-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
-        { headers },
+      const data = await apiFetch<Record<string, unknown>>(
+        `/reports/sales-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+        { token },
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load sales summary');
       setSalesSummary({
-        totalSales: toNum((data as any).totalSales),
-        totalTax: toNum((data as any).totalTax),
-        totalDiscount: toNum((data as any).totalDiscount),
-        totalOrders: toNum((data as any).totalOrders),
+        totalSales: toNum(data.totalSales),
+        totalTax: toNum(data.totalTax),
+        totalDiscount: toNum(data.totalDiscount),
+        totalOrders: toNum(data.totalOrders),
       });
     } catch (e: any) {
       setError(e?.message || 'Failed to load sales summary');
@@ -138,9 +134,7 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     try {
       setLoadingLowStock(true);
       setError('');
-      const res = await fetch(`${apiBase}/reports/low-stock`, { headers });
-      const data = await res.json().catch(() => []);
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load low stock');
+      const data = await apiFetch<LowStockItem[]>('/reports/low-stock', { token });
       setLowStock(Array.isArray(data) ? data : []);
     } catch (e: any) {
       setError(e?.message || 'Failed to load low stock');
@@ -153,13 +147,13 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     try {
       setLoadingValuation(true);
       setError('');
-      const res = await fetch(`${apiBase}/reports/inventory-valuation`, { headers });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load valuation');
+      const data = await apiFetch<Record<string, unknown>>('/reports/inventory-valuation', {
+        token,
+      });
       setValuation({
-        totalItems: toNum((data as any).totalItems),
-        totalUnits: toNum((data as any).totalUnits),
-        totalValue: toNum((data as any).totalValue),
+        totalItems: toNum(data.totalItems),
+        totalUnits: toNum(data.totalUnits),
+        totalValue: toNum(data.totalValue),
       });
     } catch (e: any) {
       setError(e?.message || 'Failed to load valuation');
@@ -172,21 +166,19 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     try {
       setLoadingPayment(true);
       setError('');
-      const res = await fetch(
-        `${apiBase}/reports/payment-mode-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
-        { headers },
+      const data = await apiFetch<Record<string, any>>(
+        `/reports/payment-mode-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+        { token },
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load payment mode summary');
 
       setPaymentSummary({
-        totalOrders: toNum((data as any).totalOrders),
-        cash: toNum((data as any).cash),
-        online: toNum((data as any).online),
-        others: toNum((data as any).others),
+        totalOrders: toNum(data.totalOrders),
+        cash: toNum(data.cash),
+        online: toNum(data.online),
+        others: toNum(data.others),
         onlineBreakup: {
-          upi: toNum((data as any)?.onlineBreakup?.upi),
-          card: toNum((data as any)?.onlineBreakup?.card),
+          upi: toNum(data?.onlineBreakup?.upi),
+          card: toNum(data?.onlineBreakup?.card),
         },
       });
     } catch (e: any) {
@@ -200,19 +192,17 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     try {
       setLoadingProfitLoss(true);
       setError('');
-      const res = await fetch(
-        `${apiBase}/reports/profit-loss?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
-        { headers },
+      const data = await apiFetch<Record<string, unknown>>(
+        `/reports/profit-loss?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+        { token },
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load profit/loss');
 
       setProfitLoss({
-        revenue: toNum((data as any).revenue),
-        cost: toNum((data as any).cost),
-        profit: toNum((data as any).profit),
-        loss: toNum((data as any).loss),
-        net: toNum((data as any).net),
+        revenue: toNum(data.revenue),
+        cost: toNum(data.cost),
+        profit: toNum(data.profit),
+        loss: toNum(data.loss),
+        net: toNum(data.net),
       });
     } catch (e: any) {
       setError(e?.message || 'Failed to load profit/loss');
@@ -225,9 +215,7 @@ export default function ReportsPage({ token, user, onLogout }: Props) {
     try {
       setLoadingAging(true);
       setError('');
-      const res = await fetch(`${apiBase}/reports/aging`, { headers });
-      const data = await res.json().catch(() => []);
-      if (!res.ok) throw new Error((data as any)?.message || 'Failed to load aging report');
+      const data = await apiFetch<AgingItem[]>('/reports/aging', { token });
       setAging(Array.isArray(data) ? data : []);
     } catch (e: any) {
       setError(e?.message || 'Failed to load aging report');

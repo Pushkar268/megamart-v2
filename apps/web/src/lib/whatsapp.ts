@@ -1,3 +1,8 @@
+/**
+ * Client-side WhatsApp helper only (Phase 5).
+ * Opens wa.me deeplinks / Web Share — no MegaMart backend WhatsApp API.
+ * Do not store message bodies on the server from this module.
+ */
 import type { ReceiptSnapshot } from './payments';
 import { STORE_NAME, buildWhatsAppUrl, formatINR, normalizeMobile } from './payments';
 import { createReceiptPdf, downloadReceiptPdf } from './receiptPdf';
@@ -53,7 +58,12 @@ export function getWhatsAppSettings(): WhatsAppSettings {
 }
 
 export function saveWhatsAppSettings(settings: WhatsAppSettings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  const next: WhatsAppSettings = {
+    storeDisplayName: settings.storeDisplayName.trim().slice(0, 80) || defaultSettings.storeDisplayName,
+    defaultGreeting: settings.defaultGreeting.trim().slice(0, 280) || defaultSettings.defaultGreeting,
+    autoSendOnOnlinePayment: !!settings.autoSendOnOnlinePayment,
+  };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
 }
 
 export function listWhatsAppMessages() {

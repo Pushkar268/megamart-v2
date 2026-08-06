@@ -1,9 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+
+const MAX_RANGE_DAYS = 366;
 
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private parseDayBound(value: string, endOfDay: boolean): Date {
+    // Accept YYYY-MM-DD or ISO; reject garbage
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) {
+      throw new BadRequestException('Invalid date. Use YYYY-MM-DD or ISO datetime.');
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m, day] = value.split('-').map(Number);
+      return endOfDay
+        ? new Date(y, m - 1, day, 23, 59, 59, 999)
+        : new Date(y, m - 1, day, 0, 0, 0, 0);
+    }
+    return d;
+  }
 
   private getRange(start?: string, end?: string) {
     if (!start || !end) {
@@ -12,28 +30,47 @@ export class ReportsService {
       const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
       return { start: startOfDay, end: endOfDay };
     }
-    return { start: new Date(start), end: new Date(end) };
+
+    const rangeStart = this.parseDayBound(start, false);
+    const rangeEnd = this.parseDayBound(end, true);
+
+    if (rangeStart > rangeEnd) {
+      throw new BadRequestException('start must be before or equal to end');
+    }
+
+    const days = (rangeEnd.getTime() - rangeStart.getTime()) / (1000 * 60 * 60 * 24);
+    if (days > MAX_RANGE_DAYS) {
+      throw new BadRequestException(`Date range cannot exceed ${MAX_RANGE_DAYS} days`);
+    }
+
+    return { start: rangeStart, end: rangeEnd };
   }
 
-  private isRefunded(status: unknown) {
-    return String(status || '').toUpperCase() === 'REFUNDED';
+  private saleWhere(range: { start: Date; end: Date }): Prisma.SaleWhereInput {
+    return {
+      createdAt: { gte: range.start, lte: range.end },
+      status: { not: 'REFUNDED' },
+    };
   }
 
   async salesSummary(start?: string, end?: string) {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: { createdAt: { gte: range.start, lte: range.end } },
-      include: { items: true, payment: true },
+      where: this.saleWhere(range),
+      select: {
+        totalAmount: true,
+        taxAmount: true,
+        discountAmount: true,
+        items: { select: { quantity: true } },
+      },
     });
 
-    const filtered = sales.filter((s) => !this.isRefunded((s as any).status));
-
-    const totalOrders = filtered.length;
-    const totalSales = filtered.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
-    const totalTax = filtered.reduce((sum, s) => sum + Number((s as any).taxAmount || 0), 0);
-    const totalDiscount = filtered.reduce((sum, s) => sum + Number((s as any).discountAmount || 0), 0);
-    const totalItems = filtered.reduce(
+    const totalOrders = sales.length;
+    const totalSales = sales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+    const totalTax = sales.reduce((sum, s) => sum + Number(s.taxAmount || 0), 0);
+    const totalDiscount = sales.reduce((sum, s) => sum + Number(s.discountAmount || 0), 0);
+    const totalItems = sales.reduce(
       (sum, s) => sum + s.items.reduce((iSum, i) => iSum + Number(i.quantity || 0), 0),
       0,
     );
@@ -51,30 +88,39 @@ export class ReportsService {
 
   async lowStock() {
     const items = await this.prisma.inventoryItem.findMany({
-      where: { quantity: { lte: 5 } },
-      include: { product: true },
+      include: {
+        product: { select: { id: true, name: true, sku: true, status: true } },
+      },
       orderBy: { quantity: 'asc' },
     });
 
-    return items.map((i) => ({
-      productId: i.productId,
-      name: i.product.name,
-      sku: i.product.sku,
-      quantity: i.quantity,
-      reorderLevel: i.reorderLevel,
-    }));
+    return items
+      .filter((i) => i.product.status === 'ACTIVE' && i.quantity <= Math.max(0, i.reorderLevel || 0))
+      .map((i) => ({
+        productId: i.productId,
+        name: i.product.name,
+        sku: i.product.sku,
+        quantity: i.quantity,
+        reorderLevel: i.reorderLevel,
+      }));
   }
 
   async inventoryValuation() {
     const items = await this.prisma.inventoryItem.findMany({
-      include: { product: true },
+      include: {
+        product: { select: { cost: true, status: true } },
+      },
     });
 
-    const totalUnits = items.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
-    const totalValue = items.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.product.cost || 0), 0);
+    const active = items.filter((i) => i.product.status === 'ACTIVE');
+    const totalUnits = active.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+    const totalValue = active.reduce(
+      (sum, i) => sum + Number(i.quantity || 0) * Number(i.product.cost || 0),
+      0,
+    );
 
     return {
-      totalItems: items.length,
+      totalItems: active.length,
       totalUnits,
       totalValue: Number(totalValue.toFixed(2)),
     };
@@ -84,11 +130,12 @@ export class ReportsService {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: { createdAt: { gte: range.start, lte: range.end } },
-      include: { payment: true },
+      where: this.saleWhere(range),
+      select: {
+        totalAmount: true,
+        payment: { select: { method: true } },
+      },
     });
-
-    const filtered = sales.filter((s) => !this.isRefunded((s as any).status));
 
     let cash = 0;
     let online = 0;
@@ -96,9 +143,9 @@ export class ReportsService {
     let upi = 0;
     let card = 0;
 
-    for (const s of filtered) {
+    for (const s of sales) {
       const amount = Number(s.totalAmount || 0);
-      const method = String((s as any)?.payment?.method || '').toUpperCase();
+      const method = String(s.payment?.method || '').toUpperCase();
 
       if (method === 'CASH') {
         cash += amount;
@@ -108,15 +155,15 @@ export class ReportsService {
       } else if (method === 'CARD') {
         card += amount;
         online += amount;
-      } else if (method === 'ONLINE') {
-        online += amount;
       } else {
         others += amount;
       }
     }
 
     return {
-      totalOrders: filtered.length,
+      start: range.start,
+      end: range.end,
+      totalOrders: sales.length,
       cash: Number(cash.toFixed(2)),
       online: Number(online.toFixed(2)),
       others: Number(others.toFixed(2)),
@@ -131,29 +178,34 @@ export class ReportsService {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: { createdAt: { gte: range.start, lte: range.end } },
-      include: { items: { include: { product: true } } },
+      where: this.saleWhere(range),
+      select: {
+        items: {
+          select: {
+            quantity: true,
+            unitPrice: true,
+            product: { select: { cost: true } },
+          },
+        },
+      },
     });
-
-    const filtered = sales.filter((s) => !this.isRefunded((s as any).status));
 
     let revenue = 0;
     let cost = 0;
 
-    for (const s of filtered) {
+    for (const s of sales) {
       for (const i of s.items) {
         const qty = Number(i.quantity || 0);
-        const selling = Number(i.unitPrice || 0);
-        const itemCost = Number((i as any).product?.cost || 0);
-
-        revenue += selling * qty;
-        cost += itemCost * qty;
+        revenue += Number(i.unitPrice || 0) * qty;
+        cost += Number(i.product?.cost || 0) * qty;
       }
     }
 
     const profit = revenue - cost;
 
     return {
+      start: range.start,
+      end: range.end,
       revenue: Number(revenue.toFixed(2)),
       cost: Number(cost.toFixed(2)),
       profit: profit >= 0 ? Number(profit.toFixed(2)) : 0,
@@ -165,25 +217,28 @@ export class ReportsService {
   async agingReport() {
     const items = await this.prisma.inventoryItem.findMany({
       where: { quantity: { gt: 0 } },
-      include: { product: true },
+      include: {
+        product: { select: { sku: true, name: true, status: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
 
     const now = Date.now();
 
-    return items.map((i) => {
-      const createdAt = new Date((i as any).createdAt).getTime();
-      const agingDays = Math.max(0, Math.floor((now - createdAt) / (1000 * 60 * 60 * 24)));
+    return items
+      .filter((i) => i.product.status === 'ACTIVE')
+      .map((i) => {
+        const createdAt = new Date(i.createdAt).getTime();
+        const agingDays = Math.max(0, Math.floor((now - createdAt) / (1000 * 60 * 60 * 24)));
 
-      return {
-        productId: i.productId,
-        sku: i.product?.sku || '',
-        name: i.product?.name || '',
-        quantity: i.quantity,
-        availableSince: (i as any).createdAt,
-        agingDays,
-      };
-    });
+        return {
+          productId: i.productId,
+          sku: i.product.sku,
+          name: i.product.name,
+          quantity: i.quantity,
+          availableSince: i.createdAt,
+          agingDays,
+        };
+      });
   }
 }
-
