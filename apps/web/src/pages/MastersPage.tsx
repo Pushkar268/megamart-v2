@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserMenu from '../components/UserMenu';
-import { apiBase, bearerHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 
 type UserInfo = {
   id?: string;
@@ -29,7 +29,6 @@ type Props = {
   onLogout: () => void;
 };
 
-
 export default function MastersPage({ token, user, onLogout }: Props) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -44,27 +43,22 @@ export default function MastersPage({ token, user, onLogout }: Props) {
   const [supplierAddress, setSupplierAddress] = useState('');
   const [supplierGstNo, setSupplierGstNo] = useState('');
 
-  const authHeaders: HeadersInit = bearerHeaders(token);
+  const canManageSuppliers =
+    (user.roleName || '').toUpperCase() === 'ADMIN' ||
+    (user.roleName || '').toUpperCase() === 'MANAGER';
 
   useEffect(() => {
     void loadAll();
-  }, []);
+  }, [token]);
 
   async function loadAll() {
     setError('');
     setOk('');
     try {
-      const [cRes, sRes] = await Promise.all([
-        fetch(`${apiBase}/customers`, { headers: authHeaders }),
-        fetch(`${apiBase}/suppliers`, { headers: authHeaders }),
+      const [cData, sData] = await Promise.all([
+        apiFetch<Customer[]>('/customers', { token }),
+        apiFetch<Supplier[]>('/suppliers', { token }),
       ]);
-
-      const cData = await cRes.json().catch(() => []);
-      const sData = await sRes.json().catch(() => []);
-
-      if (!cRes.ok) throw new Error(cData?.message || 'Failed to load customers');
-      if (!sRes.ok) throw new Error(sData?.message || 'Failed to load suppliers');
-
       setCustomers(Array.isArray(cData) ? cData : []);
       setSuppliers(Array.isArray(sData) ? sData : []);
     } catch (e: any) {
@@ -80,17 +74,15 @@ export default function MastersPage({ token, user, onLogout }: Props) {
       if (!customerName.trim()) throw new Error('Customer name is required');
       if (!mobile) throw new Error('Customer mobile is required');
 
-      const res = await fetch(`${apiBase}/customers`, {
+      await apiFetch('/customers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        token,
+        json: true,
         body: JSON.stringify({
           name: customerName.trim(),
           mobile,
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Failed to create customer');
 
       setCustomerName('');
       setCustomerMobile('');
@@ -105,12 +97,14 @@ export default function MastersPage({ token, user, onLogout }: Props) {
     setError('');
     setOk('');
     try {
+      if (!canManageSuppliers) throw new Error('Only ADMIN/MANAGER can create suppliers');
       if (!supplierName.trim()) throw new Error('Supplier name is required');
       if (!supplierContactNo.trim()) throw new Error('Supplier contact no is required');
 
-      const res = await fetch(`${apiBase}/suppliers`, {
+      await apiFetch('/suppliers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        token,
+        json: true,
         body: JSON.stringify({
           name: supplierName.trim(),
           contactNo: supplierContactNo.trim(),
@@ -118,9 +112,6 @@ export default function MastersPage({ token, user, onLogout }: Props) {
           gstNo: supplierGstNo.trim() || undefined,
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Failed to create supplier');
 
       setSupplierName('');
       setSupplierContactNo('');
@@ -160,12 +151,16 @@ export default function MastersPage({ token, user, onLogout }: Props) {
               value={customerMobile}
               onChange={(e) => setCustomerMobile(e.target.value)}
             />
-            <button onClick={() => void createCustomer()}>Save Customer</button>
+            <button type="button" onClick={() => void createCustomer()}>
+              Save Customer
+            </button>
           </div>
 
           <h4 style={{ marginTop: 14 }}>Customers</h4>
           <div className="card-list" style={{ maxHeight: 260, overflow: 'auto' }}>
-            {customers.length === 0 ? <div style={{ color: 'var(--muted)' }}>No customers yet.</div> : null}
+            {customers.length === 0 ? (
+              <div style={{ color: 'var(--muted)' }}>No customers yet.</div>
+            ) : null}
             {customers.map((c) => (
               <div key={c.id} className="card-row">
                 <div style={{ fontWeight: 700 }}>{c.name}</div>
@@ -182,28 +177,40 @@ export default function MastersPage({ token, user, onLogout }: Props) {
               placeholder="Supplier Name"
               value={supplierName}
               onChange={(e) => setSupplierName(e.target.value)}
+              disabled={!canManageSuppliers}
             />
             <input
               placeholder="Contact Number"
               value={supplierContactNo}
               onChange={(e) => setSupplierContactNo(e.target.value)}
+              disabled={!canManageSuppliers}
             />
             <input
               placeholder="Address"
               value={supplierAddress}
               onChange={(e) => setSupplierAddress(e.target.value)}
+              disabled={!canManageSuppliers}
             />
             <input
               placeholder="GST Number"
               value={supplierGstNo}
               onChange={(e) => setSupplierGstNo(e.target.value)}
+              disabled={!canManageSuppliers}
             />
-            <button onClick={() => void createSupplier()}>Save Supplier</button>
+            <button
+              type="button"
+              onClick={() => void createSupplier()}
+              disabled={!canManageSuppliers}
+            >
+              Save Supplier
+            </button>
           </div>
 
           <h4 style={{ marginTop: 14 }}>Suppliers</h4>
           <div className="card-list" style={{ maxHeight: 260, overflow: 'auto' }}>
-            {suppliers.length === 0 ? <div style={{ color: 'var(--muted)' }}>No suppliers yet.</div> : null}
+            {suppliers.length === 0 ? (
+              <div style={{ color: 'var(--muted)' }}>No suppliers yet.</div>
+            ) : null}
             {suppliers.map((s) => (
               <div key={s.id} className="card-row">
                 <div style={{ fontWeight: 700 }}>{s.name}</div>
