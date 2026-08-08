@@ -1,25 +1,42 @@
-# Megamart POS — Azure Deployment Guide
+# Azure Deployment Guide — Megamart v2
+
+## Architecture
+
+| Component | Azure Service | Cost (est.) |
+|-----------|--------------|-------------|
+| NestJS API | App Service B1 Linux | ~$13/month |
+| Vite/React frontend | Static Web Apps (Free) | $0/month |
+| Database | PostgreSQL Flexible Server B1ms | ~$15/month |
+| Secrets | Key Vault (Standard) | ~$0.03/10k ops |
+| Monitoring | Application Insights | Free up to 5 GB/month |
+| **Total** | | **~$28/month** |
+
+---
 
 ## Prerequisites
 
 - Azure CLI: `az --version` (≥ 2.60)
-- Azure subscription with Contributor access
-- GitHub repo: https://github.com/Pushkar268/megamart-v2
+- Bicep: `az bicep install`
+- GitHub repo: `https://github.com/Pushkar268/megamart-v2`
+- pnpm ≥ 9, Node.js ≥ 20 (local builds)
 
 ---
 
-## Step 1 — Create Resource Group & Key Vault
+## Step 1 — Create Resource Group and Key Vault
 
 ```bash
-RESOURCE_GROUP="rg-megamart-dev"
-LOCATION="eastus"        # or centralindia, southeastasia — pick closest
-KEY_VAULT="kv-megamart-dev"
+# Set variables
+RG="megamart-rg-dev"
+LOCATION="eastus"
+KV="megamart-kv-dev"
 
-az group create --name $RESOURCE_GROUP --location $LOCATION
+# Create resource group
+az group create --name $RG --location $LOCATION
 
+# Create Key Vault
 az keyvault create \
-  --name $KEY_VAULT \
-  --resource-group $RESOURCE_GROUP \
+  --name $KV \
+  --resource-group $RG \
   --location $LOCATION \
   --sku standard
 ```
@@ -29,101 +46,108 @@ az keyvault create \
 ## Step 2 — Add secrets to Key Vault
 
 ```bash
-# JWT signing key (generate a strong random string)
-JWT_SECRET=$(openssl rand -hex 32)
+# JWT signing secret (generate a strong random string)
+JWT_SECRET=$(openssl rand -base64 48)
 az keyvault secret set \
-  --vault-name $KEY_VAULT \
-  --name megamart-jwt-secret \
+  --vault-name $KV \
+  --name "jwt-secret" \
   --value "$JWT_SECRET"
 
-# Database URL (fill in after Step 3)
-# az keyvault secret set \
-#   --vault-name $KEY_VAULT \
-#   --name megamart-db-url \
-#   --value "postgresql://megamartadmin:<password>@psql-megamart-dev.postgres.database.azure.com/megamartdb?sslmode=require"
+# Database URL (fill in after Step 3 once you have the server FQDN)
+# Format: postgresql://USER:PASS@HOST:5432/megamart?sslmode=require
+az keyvault secret set \
+  --vault-name $KV \
+  --name "database-url" \
+  --value "postgresql://megamartadmin:YOUR_PASS@megamart-dev-pg.postgres.database.azure.com:5432/megamart?sslmode=require"
 ```
 
 ---
 
-## Step 3 — Provision infrastructure (Bicep)
+## Step 3 — Deploy Azure infrastructure
 
 ```bash
-# Set a strong DB password
-export DB_ADMIN_PASSWORD="<YourStr0ngP@ssword>"
+# Generate a strong DB password
+DB_PASS=$(openssl rand -base64 32)
 
+# Deploy everything (App Service + Static Web App + PostgreSQL + KV access policy)
 az deployment group create \
-  --resource-group $RESOURCE_GROUP \
+  --resource-group $RG \
   --template-file infra/main.bicep \
   --parameters infra/main.bicepparam \
-  --parameters dbAdminPassword=$DB_ADMIN_PASSWORD
+  --parameters dbAdminPassword="$DB_PASS" \
+  --query "properties.outputs"
+
+# Save the outputs — you'll need them:
+# - apiAppUrl
+# - staticWebAppUrl
+# - staticWebAppDeploymentToken  ← add to GitHub secrets
+# - pgServerFqdn                 ← use in DATABASE_URL above
 ```
 
-This creates:
-- App Service Plan (B1 Linux)
-- `app-web-megamart-dev` — Next.js
-- `app-api-megamart-dev` — Fastify (with System-Assigned Managed Identity)
-- `psql-megamart-dev` — PostgreSQL Flexible Server
-
-After it completes, note the `dbHost` output and add the DB URL secret from Step 2.
+> After getting `pgServerFqdn`, go back and update the `database-url` secret in Key Vault (Step 2).
 
 ---
 
 ## Step 4 — Run database migrations
 
 ```bash
-# From your local machine with DATABASE_URL set
-DATABASE_URL="postgresql://megamartadmin:$DB_ADMIN_PASSWORD@<dbHost>/megamartdb?sslmode=require"
-pnpm db:migrate
-pnpm db:seed   # optional: loads sample products
+# From repo root, with DATABASE_URL set locally:
+export DATABASE_URL="postgresql://megamartadmin:YOUR_PASS@<pgServerFqdn>:5432/megamart?sslmode=require"
+
+pnpm --filter @megamart/db prisma migrate deploy
+pnpm --filter @megamart/db db:seed
 ```
 
 ---
 
-## Step 5 — Add GitHub Secrets
+## Step 5 — Add GitHub Actions secrets
 
-Go to: **GitHub → Settings → Secrets and variables → Actions**
+In your GitHub repo → Settings → Secrets and variables → Actions, add:
 
-| Secret name | Where to get it |
-|---|---|
-| `AZURE_WEBAPP_PUBLISH_PROFILE_WEB` | Azure Portal → `app-web-megamart-dev` → Get publish profile |
-| `AZURE_WEBAPP_PUBLISH_PROFILE_API` | Azure Portal → `app-api-megamart-dev` → Get publish profile |
-| `NEXT_PUBLIC_API_URL` | `https://app-api-megamart-dev.azurewebsites.net` |
+| Secret name | Value |
+|-------------|-------|
+| `AZURE_CREDENTIALS` | Output of `az ad sp create-for-rbac` (see below) |
+| `AZURE_RESOURCE_GROUP` | `megamart-rg-dev` |
+| `API_APP_NAME` | `megamart-dev-api` |
+| `STATIC_WEB_APP_TOKEN` | Value of `staticWebAppDeploymentToken` from Step 3 |
+| `DATABASE_URL` | Full PostgreSQL connection string (for migrate step) |
+
+```bash
+# Create service principal for GitHub Actions
+az ad sp create-for-rbac \
+  --name "megamart-github-actions" \
+  --role contributor \
+  --scopes /subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RG \
+  --sdk-auth
+# Copy the full JSON output as AZURE_CREDENTIALS
+```
 
 ---
 
-## Step 6 — Push to main
+## Step 6 — Push to main to trigger deployments
 
 ```bash
-git add .
-git commit -m "chore: add monorepo scaffold + CI/CD"
 git push origin main
 ```
 
-Both GitHub Actions workflows trigger automatically. Monitor at:
-**GitHub → Actions tab**
+GitHub Actions will:
+1. Build and deploy the NestJS API to App Service
+2. Build and deploy the Vite frontend to Static Web Apps
+
+Both workflows are path-filtered — only triggers on changes in the relevant `apps/` directory.
 
 ---
 
-## Useful commands
+## Updating secrets (Key Vault rotation)
 
 ```bash
-# Stream live logs from API
-az webapp log tail --name app-api-megamart-dev --resource-group $RESOURCE_GROUP
+az keyvault secret set \
+  --vault-name $KV \
+  --name "jwt-secret" \
+  --value "$(openssl rand -base64 48)"
 
-# Restart an app
-az webapp restart --name app-api-megamart-dev --resource-group $RESOURCE_GROUP
-
-# Scale up when traffic grows (no redeployment needed)
-az appservice plan update --name plan-megamart-dev --resource-group $RESOURCE_GROUP --sku B2
+# Restart the API to pick up the new secret immediately
+az webapp restart --name megamart-dev-api --resource-group $RG
 ```
 
----
-
-## Cost estimate (dev)
-
-| Resource | SKU | ~$/month |
-|---|---|---|
-| App Service Plan | B1 (covers both apps) | $13 |
-| PostgreSQL | Burstable B1ms | $15 |
-| Key Vault | Standard | ~$1 |
-| **Total** | | **~$29** |
+The API uses `packages/auth`'s in-process secret cache which flushes on startup, so a restart is sufficient.
