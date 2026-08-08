@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { KeyVaultService } from '../keyvault/keyvault.service';
 
 type JwtPayload = {
   sub: string;
@@ -11,11 +12,28 @@ type JwtPayload = {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    kv: KeyVaultService,
+  ) {
+    // secretOrKeyProvider lets us supply the key asynchronously so we can
+    // fetch it from Key Vault on each verify call (supports rotation without
+    // a restart — the KeyVaultService cache ensures this is fast in practice).
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'dev_secret_change_me',
+      secretOrKeyProvider: async (
+        _request: unknown,
+        _rawJwtToken: unknown,
+        done: (err: Error | null, secret?: string) => void,
+      ) => {
+        try {
+          const secret = await kv.getSecret('jwt-secret');
+          done(null, secret);
+        } catch (err) {
+          done(err as Error);
+        }
+      },
     });
   }
 
