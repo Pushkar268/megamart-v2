@@ -1,12 +1,25 @@
 {
-  "name": "megamart",
+  "name": "megamart-v2",
   "private": true,
-  "version": "0.1.0",
-  "workspaces": [
-    "apps/*"
-  ],
+  "version": "0.0.1",
   "scripts": {
-    "dev": "echo 'Use apps/api or apps/web scripts'",
-    "lint": "echo 'Add lint later'"
-  }
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "lint": "turbo lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "type-check": "turbo type-check",
+    "db:generate": "pnpm --filter @megamart/db prisma generate",
+    "db:migrate": "pnpm --filter @megamart/db prisma migrate deploy",
+    "db:studio": "pnpm --filter @megamart/db prisma studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.2.5",
+    "turbo": "^2.1.2",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  },
+  "packageManager": "pnpm@9.4.0"
 }
