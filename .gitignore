@@ -26,3 +26,4 @@ build/
 # Ignore unrelated folders
 BlueLogic/
 Exam application/
+.turbo
