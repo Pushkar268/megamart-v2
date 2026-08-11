@@ -12,14 +12,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { ActiveStore } from '../auth/active-store.decorator';
 import { AuthenticatedUser } from '../auth/authenticated-user';
-import { assertStoreInScope, requireTenantId, resolveSingleStoreId } from '../auth/tenant-scope.util';
+import { requireTenantId, resolveActiveStoreId } from '../auth/tenant-scope.util';
 import { AdjustInventoryDto } from './dto/adjust-inventory.dto';
 import { InventoryService } from './inventory.service';
-
-function resolveStoreId(user: AuthenticatedUser, requested?: string): string {
-  return requested ? assertStoreInScope(user, requested) : resolveSingleStoreId(user);
-}
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('inventory')
@@ -28,8 +25,12 @@ export class InventoryController {
 
   @Post('adjust')
   @Roles('TENANT_ADMIN', 'STORE_MANAGER', 'INVENTORY_USER')
-  adjust(@CurrentUser() user: AuthenticatedUser, @Body() dto: AdjustInventoryDto) {
-    const storeId = resolveStoreId(user, dto.storeId);
+  adjust(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: AdjustInventoryDto,
+    @ActiveStore() activeStore: string | undefined,
+  ) {
+    const storeId = resolveActiveStoreId(user, dto.storeId, activeStore);
     return this.inventory.adjust(requireTenantId(user), storeId, dto);
   }
 
@@ -38,8 +39,13 @@ export class InventoryController {
   get(
     @CurrentUser() user: AuthenticatedUser,
     @Param('productId', ParseUUIDPipe) productId: string,
+    @ActiveStore() activeStore: string | undefined,
     @Query('storeId') storeId?: string,
   ) {
-    return this.inventory.getInventory(requireTenantId(user), resolveStoreId(user, storeId), productId);
+    return this.inventory.getInventory(
+      requireTenantId(user),
+      resolveActiveStoreId(user, storeId, activeStore),
+      productId,
+    );
   }
 }

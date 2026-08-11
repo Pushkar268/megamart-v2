@@ -32,6 +32,7 @@ export function clearSession() {
   localStorage.removeItem('role');
   localStorage.removeItem('user');
   localStorage.removeItem('access');
+  localStorage.removeItem('activeStoreId');
 }
 
 function resolveUrl(path: string): string {
@@ -60,9 +61,15 @@ export async function apiFetch<T = unknown>(
   options: ApiFetchOptions = {},
 ): Promise<T> {
   const { token, json, headers, ...rest } = options;
+  const activeStoreId = localStorage.getItem('activeStoreId');
   const merged: Record<string, string> = {
     ...(json ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    // Which store this request acts on, for STORE-scope users with more than
+    // one assigned store. The server re-validates this against the caller's
+    // actual authorized stores on every request — this header is a
+    // convenience for routing, never a trust boundary by itself.
+    ...(activeStoreId ? { 'X-Store-Id': activeStoreId } : {}),
   };
 
   if (headers) {

@@ -12,8 +12,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { ActiveStore } from '../auth/active-store.decorator';
 import { AuthenticatedUser } from '../auth/authenticated-user';
-import { assertStoreInScope, requireTenantId, resolveSingleStoreId } from '../auth/tenant-scope.util';
+import { requireTenantId, resolveActiveStoreId } from '../auth/tenant-scope.util';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SalesService } from './sales.service';
@@ -28,9 +29,10 @@ export class SalesController {
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateSaleDto,
+    @ActiveStore() activeStore: string | undefined,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    const storeId = dto.storeId ? assertStoreInScope(user, dto.storeId) : resolveSingleStoreId(user);
+    const storeId = resolveActiveStoreId(user, dto.storeId, activeStore);
     return this.sales.createSale(requireTenantId(user), storeId, user.userId, dto, idempotencyKey);
   }
 

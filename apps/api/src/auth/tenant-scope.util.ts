@@ -36,6 +36,22 @@ export function resolveSingleStoreId(user: AuthenticatedUser): string {
   return user.storeIds[0];
 }
 
+/**
+ * Resolves the store a request acts on from (in order): an explicit
+ * bodyStoreId, the X-Store-Id header, or — if the caller only has one
+ * store — that store implicitly. Every candidate is validated against the
+ * caller's server-derived storeIds; there is no path here that trusts
+ * client input on its own.
+ */
+export function resolveActiveStoreId(
+  user: AuthenticatedUser,
+  bodyStoreId?: string,
+  headerStoreId?: string,
+): string {
+  const requested = bodyStoreId || headerStoreId;
+  return requested ? assertStoreInScope(user, requested) : resolveSingleStoreId(user);
+}
+
 export function requireTenantId(user: AuthenticatedUser): string {
   if (user.scope !== 'TENANT' || !user.tenantId) {
     throw new ForbiddenException('This action requires a tenant context');

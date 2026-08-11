@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { apiFetch } from '../lib/api';
+import type { SessionUser } from '../lib/session';
 
 export default function LoginPage({
   onLogin,
 }: {
-  onLogin: (token: string, roleName: string, userInfo: { fullName: string; email: string; roleName: string }) => void;
+  onLogin: (token: string, user: SessionUser) => void;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -15,20 +16,13 @@ export default function LoginPage({
     e.preventDefault();
     setError('');
     try {
-      const data = await apiFetch<{
-        accessToken: string;
-        user: { fullName: string; email: string; roleName: string };
-      }>('/auth/login', {
+      const data = await apiFetch<{ accessToken: string; user: SessionUser }>('/auth/login', {
         method: 'POST',
         json: true,
         body: JSON.stringify({ email, password }),
       });
 
-      onLogin(data.accessToken, data.user.roleName, {
-        fullName: data.user.fullName,
-        email: data.user.email,
-        roleName: data.user.roleName,
-      });
+      onLogin(data.accessToken, data.user);
     } catch (e: any) {
       setError(e?.message || 'Login failed');
     }
@@ -81,4 +75,3 @@ export default function LoginPage({
     </div>
   );
 }
-

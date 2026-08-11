@@ -108,10 +108,18 @@ CREATE INDEX "Role_tenantId_idx" ON "Role"("tenantId");
 CREATE UNIQUE INDEX "Role_tenantId_name_key" ON "Role"("tenantId", "name");
 ALTER TABLE "Role" ADD CONSTRAINT "Role_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- Fill out the rest of the proposed role matrix for GBS, and the full set
--- for the new, empty Subham Megamart tenant.
+-- Fill out the full 6-role matrix for both tenants. Uses ON CONFLICT DO
+-- NOTHING rather than assuming GBS already has TENANT_ADMIN/STORE_MANAGER/
+-- CASHIER from the rename above — that rename only affects rows if legacy
+-- ADMIN/MANAGER/STAFF rows actually existed (true for a real environment
+-- with existing users, but NOT true when this migration runs against a
+-- brand-new, empty database, e.g. a fresh dev/CI/test environment — that
+-- case must still end up with the full role set for both tenants).
 INSERT INTO "Role" ("id", "tenantId", "name", "scope") VALUES
+  (gen_random_uuid()::text, 'tenant-gbs-megamart', 'TENANT_ADMIN', 'TENANT'),
   (gen_random_uuid()::text, 'tenant-gbs-megamart', 'TENANT_MANAGER', 'TENANT'),
+  (gen_random_uuid()::text, 'tenant-gbs-megamart', 'STORE_MANAGER', 'STORE'),
+  (gen_random_uuid()::text, 'tenant-gbs-megamart', 'CASHIER', 'STORE'),
   (gen_random_uuid()::text, 'tenant-gbs-megamart', 'INVENTORY_USER', 'STORE'),
   (gen_random_uuid()::text, 'tenant-gbs-megamart', 'REPORTING_USER', 'STORE'),
   (gen_random_uuid()::text, 'tenant-subham-megamart', 'TENANT_ADMIN', 'TENANT'),
@@ -119,7 +127,8 @@ INSERT INTO "Role" ("id", "tenantId", "name", "scope") VALUES
   (gen_random_uuid()::text, 'tenant-subham-megamart', 'STORE_MANAGER', 'STORE'),
   (gen_random_uuid()::text, 'tenant-subham-megamart', 'CASHIER', 'STORE'),
   (gen_random_uuid()::text, 'tenant-subham-megamart', 'INVENTORY_USER', 'STORE'),
-  (gen_random_uuid()::text, 'tenant-subham-megamart', 'REPORTING_USER', 'STORE');
+  (gen_random_uuid()::text, 'tenant-subham-megamart', 'REPORTING_USER', 'STORE')
+ON CONFLICT ("tenantId", "name") DO NOTHING;
 
 -- ── User: add platform/tenant authority split ───────────────────────────────
 -- platformRoleId and tenantId are BOTH nullable in the application schema
