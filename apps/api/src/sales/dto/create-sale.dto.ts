@@ -44,6 +44,10 @@ class CreateSalePaymentDto {
 }
 
 export class CreateSaleDto {
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateSaleItemDto)

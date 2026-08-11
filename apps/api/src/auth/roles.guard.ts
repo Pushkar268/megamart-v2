@@ -22,11 +22,16 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user;
-    if (!user?.roleName) {
+    // TENANT-scope users are checked against roleName (TENANT_ADMIN, CASHIER, ...);
+    // PLATFORM-scope users are checked against platformRoleName (SYSTEM_SUPER_USER).
+    // A user only ever has one of the two set (see AuthenticatedUser / the
+    // platform-vs-tenant CHECK constraint), so exactly one comparison applies.
+    const effectiveRole = user?.roleName ?? user?.platformRoleName;
+    if (!effectiveRole) {
       throw new ForbiddenException('Insufficient permissions');
     }
 
-    if (!requiredRoles.includes(user.roleName)) {
+    if (!requiredRoles.includes(effectiveRole)) {
       throw new ForbiddenException('Insufficient permissions');
     }
 

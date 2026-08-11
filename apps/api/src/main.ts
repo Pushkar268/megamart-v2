@@ -55,7 +55,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new RequestLoggingInterceptor());
 
   // SEC-023 baseline headers (full CSP/HSTS belong on the reverse proxy in prod)
-  app.use((_req, res, next) => {
+  app.use((_req: unknown, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');

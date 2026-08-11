@@ -41,7 +41,10 @@ export class SalesService {
     }
   }
 
-  private async generateInvoiceNo(tx: Prisma.TransactionClient) {
+  // Invoice numbers are scoped per store (Sale.@@unique([storeId, invoiceNo])),
+  // so this counter's contention is bounded to one store's daily traffic
+  // rather than the whole platform's.
+  private async generateInvoiceNo(tx: Prisma.TransactionClient, storeId: string) {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -53,6 +56,7 @@ export class SalesService {
 
     const todayCount = await tx.sale.count({
       where: {
+        storeId,
         createdAt: {
           gte: dayStart,
           lt: nextDayStart,
@@ -64,7 +68,13 @@ export class SalesService {
     return `GBS-${datePart}-${seq}`;
   }
 
-  async createSale(userId: string, dto: CreateSaleDto, idempotencyKey?: string) {
+  async createSale(
+    tenantId: string,
+    storeId: string,
+    userId: string,
+    dto: CreateSaleDto,
+    idempotencyKey?: string,
+  ) {
     if (!dto.items || dto.items.length === 0) {
       throw new BadRequestException('Sale must have at least one item');
     }
@@ -82,9 +92,11 @@ export class SalesService {
     }
 
     const productIds = [...qtyByProduct.keys()];
+    // tenantId here is the IDOR guard: a product ID from another tenant's
+    // catalog simply won't be found, not silently sold.
     const products = await this.prisma.product.findMany({
-      where: { id: { in: productIds }, status: 'ACTIVE' },
-      include: { inventory: true },
+      where: { id: { in: productIds }, tenantId, status: 'ACTIVE' },
+      include: { storeInventory: { where: { storeId } } },
     });
 
     if (products.length !== productIds.length) {
@@ -98,9 +110,10 @@ export class SalesService {
     const saleItemsData = productIds.map((productId) => {
       const product = productMap.get(productId)!;
       const quantity = qtyByProduct.get(productId)!;
-      if (!product.inventory) throw new BadRequestException(`Inventory missing for ${product.sku}`);
+      const inventory = product.storeInventory[0];
+      if (!inventory) throw new BadRequestException(`Inventory missing for ${product.sku} at this store`);
 
-      if (product.inventory.quantity < quantity) {
+      if (inventory.quantity < quantity) {
         throw new BadRequestException(`Insufficient stock for product ${product.sku}`);
       }
 
@@ -132,15 +145,18 @@ export class SalesService {
     }
 
     const sale = await this.prisma.$transaction(async (tx) => {
-      const invoiceNo = await this.generateInvoiceNo(tx);
+      const invoiceNo = await this.generateInvoiceNo(tx, storeId);
 
       if (dto.customerMobile) {
         const mobile = String(dto.customerMobile).replace(/\D/g, '');
         if (mobile.length >= 8) {
-          const existing = await tx.customer.findUnique({ where: { mobile } });
+          const existing = await tx.customer.findUnique({
+            where: { tenantId_mobile: { tenantId, mobile } },
+          });
           if (!existing) {
             await tx.customer.create({
               data: {
+                tenantId,
                 name: dto.customerName?.trim() || 'Walk-in Customer',
                 mobile,
               },
@@ -155,9 +171,10 @@ export class SalesService {
       }
 
       for (const item of saleItemsData) {
-        const updated = await tx.inventoryItem.updateMany({
+        const updated = await tx.storeInventory.updateMany({
           where: {
             productId: item.productId,
+            storeId,
             quantity: { gte: item.quantity },
           },
           data: { quantity: { decrement: item.quantity } },
@@ -172,6 +189,7 @@ export class SalesService {
         await tx.stockAdjustment.create({
           data: {
             productId: item.productId,
+            storeId,
             delta: -item.quantity,
             reason: 'SALE',
             notes: invoiceNo,
@@ -181,6 +199,7 @@ export class SalesService {
 
       return tx.sale.create({
         data: {
+          storeId,
           invoiceNo,
           totalAmount,
           taxAmount: this.money(taxAmount),
@@ -204,13 +223,16 @@ export class SalesService {
     return sale;
   }
 
-  async refundSale(saleId: string, reason: string, notes?: string) {
+  async refundSale(storeIds: string[], saleId: string, reason: string, notes?: string) {
     const trimmedReason = reason.trim();
     if (!trimmedReason) throw new BadRequestException('Reason is required');
 
     return this.prisma.$transaction(async (tx) => {
-      const sale = await tx.sale.findUnique({
-        where: { id: saleId },
+      // storeIds here is the caller's authorized store list — a sale from
+      // another store (or another tenant, transitively, since stores never
+      // cross tenants) is simply not found, not refunded.
+      const sale = await tx.sale.findFirst({
+        where: { id: saleId, storeId: { in: storeIds } },
         include: { items: true },
       });
 
@@ -226,14 +248,15 @@ export class SalesService {
       });
 
       for (const item of sale.items) {
-        await tx.inventoryItem.update({
-          where: { productId: item.productId },
+        await tx.storeInventory.update({
+          where: { productId_storeId: { productId: item.productId, storeId: sale.storeId } },
           data: { quantity: { increment: item.quantity } },
         });
 
         await tx.stockAdjustment.create({
           data: {
             productId: item.productId,
+            storeId: sale.storeId,
             delta: item.quantity,
             reason: trimmedReason,
             notes: notes?.trim() || `Refund ${sale.invoiceNo}`,
@@ -245,8 +268,9 @@ export class SalesService {
     });
   }
 
-  async listSales() {
+  async listSales(storeIds: string[]) {
     return this.prisma.sale.findMany({
+      where: { storeId: { in: storeIds } },
       include: {
         payment: true,
         items: true,
@@ -258,9 +282,9 @@ export class SalesService {
     });
   }
 
-  async getSale(id: string) {
-    const sale = await this.prisma.sale.findUnique({
-      where: { id },
+  async getSale(storeIds: string[], id: string) {
+    const sale = await this.prisma.sale.findFirst({
+      where: { id, storeId: { in: storeIds } },
       include: {
         payment: true,
         items: { include: { product: true } },

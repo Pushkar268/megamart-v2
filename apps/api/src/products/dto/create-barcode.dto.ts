@@ -2,7 +2,7 @@ import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 export class CreateBarcodeDto {
   @IsString()
-  value: string;
+  value!: string;
 
   @IsOptional()
   @IsString()

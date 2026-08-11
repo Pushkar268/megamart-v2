@@ -14,51 +14,54 @@ import { UpdateProductDto } from './dto/update-product.dto';
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async resolveCategoryId(categoryId?: string): Promise<string> {
+  private async resolveCategoryId(tenantId: string, categoryId?: string): Promise<string> {
     if (categoryId) {
-      const existing = await this.prisma.category.findUnique({ where: { id: categoryId } });
+      const existing = await this.prisma.category.findFirst({ where: { id: categoryId, tenantId } });
       if (!existing) throw new BadRequestException('Invalid categoryId');
       return existing.id;
     }
 
-    const general = await this.prisma.category.findUnique({ where: { name: 'General' } });
+    const general = await this.prisma.category.findUnique({
+      where: { tenantId_name: { tenantId, name: 'General' } },
+    });
     if (general) return general.id;
 
-    const created = await this.prisma.category.create({ data: { name: 'General' } });
+    const created = await this.prisma.category.create({ data: { tenantId, name: 'General' } });
     return created.id;
   }
 
-  async createProduct(dto: CreateProductDto) {
+  async createProduct(tenantId: string, dto: CreateProductDto) {
     const sku = dto.sku.trim().toUpperCase();
     if (!sku) throw new BadRequestException('SKU is required');
 
-    const exists = await this.prisma.product.findUnique({ where: { sku } });
+    const exists = await this.prisma.product.findUnique({ where: { tenantId_sku: { tenantId, sku } } });
     if (exists) throw new ConflictException('SKU already exists');
 
-    const categoryId = await this.resolveCategoryId(dto.categoryId);
+    const categoryId = await this.resolveCategoryId(tenantId, dto.categoryId);
     const barcodes = dto.barcodes || [];
 
     for (const b of barcodes) {
       const value = b.value.trim();
       if (!value) throw new BadRequestException('Barcode value is required');
-      const taken = await this.prisma.barcode.findUnique({ where: { value } });
+      const taken = await this.prisma.barcode.findUnique({ where: { tenantId_value: { tenantId, value } } });
       if (taken) throw new ConflictException(`Barcode already exists: ${value}`);
     }
 
     try {
       return await this.prisma.product.create({
         data: {
+          tenantId,
           sku,
           name: dto.name.trim(),
           categoryId,
           price: dto.price,
           cost: dto.cost,
           taxPercent: dto.taxPercent ?? 0,
-          inventory: { create: { quantity: 0, reorderLevel: 0 } },
           barcodes:
             barcodes.length > 0
               ? {
                   create: barcodes.map((b, index) => ({
+                    tenantId,
                     value: b.value.trim(),
                     type: b.type || 'EAN-13',
                     isPrimary: b.isPrimary ?? index === 0,
@@ -66,7 +69,7 @@ export class ProductsService {
                 }
               : undefined,
         },
-        include: { barcodes: true, inventory: true, category: true },
+        include: { barcodes: true, storeInventory: true, category: true },
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -76,24 +79,25 @@ export class ProductsService {
     }
   }
 
-  async listProducts() {
+  async listProducts(tenantId: string) {
     return this.prisma.product.findMany({
-      include: { barcodes: true, inventory: true, category: true },
+      where: { tenantId },
+      include: { barcodes: true, storeInventory: true, category: true },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async getProduct(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-      include: { barcodes: true, inventory: true, category: true },
+  async getProduct(tenantId: string, id: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id, tenantId },
+      include: { barcodes: true, storeInventory: true, category: true },
     });
     if (!product) throw new NotFoundException('Product not found');
     return product;
   }
 
-  async updateProduct(id: string, dto: UpdateProductDto) {
-    const exists = await this.prisma.product.findUnique({ where: { id } });
+  async updateProduct(tenantId: string, id: string, dto: UpdateProductDto) {
+    const exists = await this.prisma.product.findFirst({ where: { id, tenantId } });
     if (!exists) throw new NotFoundException('Product not found');
 
     return this.prisma.product.update({
@@ -104,18 +108,18 @@ export class ProductsService {
         cost: dto.cost,
         taxPercent: dto.taxPercent,
       },
-      include: { barcodes: true, inventory: true, category: true },
+      include: { barcodes: true, storeInventory: true, category: true },
     });
   }
 
-  async addBarcode(productId: string, dto: CreateBarcodeDto) {
-    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+  async addBarcode(tenantId: string, productId: string, dto: CreateBarcodeDto) {
+    const product = await this.prisma.product.findFirst({ where: { id: productId, tenantId } });
     if (!product) throw new NotFoundException('Product not found');
 
     const value = dto.value.trim();
     if (!value) throw new BadRequestException('Barcode value is required');
 
-    const existing = await this.prisma.barcode.findUnique({ where: { value } });
+    const existing = await this.prisma.barcode.findUnique({ where: { tenantId_value: { tenantId, value } } });
     if (existing) throw new ConflictException('Barcode already exists');
 
     if (dto.isPrimary) {
@@ -128,6 +132,7 @@ export class ProductsService {
     try {
       return await this.prisma.barcode.create({
         data: {
+          tenantId,
           productId,
           value,
           type: dto.type || 'EAN-13',
@@ -142,10 +147,10 @@ export class ProductsService {
     }
   }
 
-  async findByBarcode(value: string) {
+  async findByBarcode(tenantId: string, value: string) {
     const barcode = await this.prisma.barcode.findUnique({
-      where: { value: value.trim() },
-      include: { product: { include: { barcodes: true, inventory: true, category: true } } },
+      where: { tenantId_value: { tenantId, value: value.trim() } },
+      include: { product: { include: { barcodes: true, storeInventory: true, category: true } } },
     });
 
     if (!barcode || barcode.status !== 'ACTIVE') {

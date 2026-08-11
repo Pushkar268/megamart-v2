@@ -46,18 +46,22 @@ export class ReportsService {
     return { start: rangeStart, end: rangeEnd };
   }
 
-  private saleWhere(range: { start: Date; end: Date }): Prisma.SaleWhereInput {
+  // storeIds is always the caller's server-derived authorized store list
+  // (never client input) — every report is scoped to it, which transitively
+  // scopes to the caller's tenant too, since stores never cross tenants.
+  private saleWhere(storeIds: string[], range: { start: Date; end: Date }): Prisma.SaleWhereInput {
     return {
+      storeId: { in: storeIds },
       createdAt: { gte: range.start, lte: range.end },
       status: { not: 'REFUNDED' },
     };
   }
 
-  async salesSummary(start?: string, end?: string) {
+  async salesSummary(storeIds: string[], start?: string, end?: string) {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: this.saleWhere(range),
+      where: this.saleWhere(storeIds, range),
       select: {
         totalAmount: true,
         taxAmount: true,
@@ -86,8 +90,9 @@ export class ReportsService {
     };
   }
 
-  async lowStock() {
-    const items = await this.prisma.inventoryItem.findMany({
+  async lowStock(storeIds: string[]) {
+    const items = await this.prisma.storeInventory.findMany({
+      where: { storeId: { in: storeIds } },
       include: {
         product: { select: { id: true, name: true, sku: true, status: true } },
       },
@@ -98,6 +103,7 @@ export class ReportsService {
       .filter((i) => i.product.status === 'ACTIVE' && i.quantity <= Math.max(0, i.reorderLevel || 0))
       .map((i) => ({
         productId: i.productId,
+        storeId: i.storeId,
         name: i.product.name,
         sku: i.product.sku,
         quantity: i.quantity,
@@ -105,8 +111,9 @@ export class ReportsService {
       }));
   }
 
-  async inventoryValuation() {
-    const items = await this.prisma.inventoryItem.findMany({
+  async inventoryValuation(storeIds: string[]) {
+    const items = await this.prisma.storeInventory.findMany({
+      where: { storeId: { in: storeIds } },
       include: {
         product: { select: { cost: true, status: true } },
       },
@@ -126,11 +133,11 @@ export class ReportsService {
     };
   }
 
-  async paymentModeSummary(start?: string, end?: string) {
+  async paymentModeSummary(storeIds: string[], start?: string, end?: string) {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: this.saleWhere(range),
+      where: this.saleWhere(storeIds, range),
       select: {
         totalAmount: true,
         payment: { select: { method: true } },
@@ -174,11 +181,11 @@ export class ReportsService {
     };
   }
 
-  async profitLoss(start?: string, end?: string) {
+  async profitLoss(storeIds: string[], start?: string, end?: string) {
     const range = this.getRange(start, end);
 
     const sales = await this.prisma.sale.findMany({
-      where: this.saleWhere(range),
+      where: this.saleWhere(storeIds, range),
       select: {
         items: {
           select: {
@@ -214,9 +221,9 @@ export class ReportsService {
     };
   }
 
-  async agingReport() {
-    const items = await this.prisma.inventoryItem.findMany({
-      where: { quantity: { gt: 0 } },
+  async agingReport(storeIds: string[]) {
+    const items = await this.prisma.storeInventory.findMany({
+      where: { storeId: { in: storeIds }, quantity: { gt: 0 } },
       include: {
         product: { select: { sku: true, name: true, status: true } },
       },
@@ -233,6 +240,7 @@ export class ReportsService {
 
         return {
           productId: i.productId,
+          storeId: i.storeId,
           sku: i.product.sku,
           name: i.product.name,
           quantity: i.quantity,

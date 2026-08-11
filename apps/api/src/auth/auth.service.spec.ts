@@ -61,8 +61,9 @@ describe('AuthService login (SEC-019)', () => {
     const result = await service.login('Admin@Example.com', 'Password1');
     expect(result.accessToken).toBe('test-token');
     expect(result.user.email).toBe('admin@example.com');
-    expect(jwt.signAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ sub: 'u1', email: 'admin@example.com' }),
-    );
+    // Deliberately minimal payload: tenantId/role/storeIds are never signed
+    // into the token — JwtStrategy re-derives them from the DB on every
+    // request, so a stale claim in an old token can never grant access.
+    expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1' });
   });
 });

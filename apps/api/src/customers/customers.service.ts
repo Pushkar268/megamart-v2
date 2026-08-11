@@ -13,17 +13,17 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list() {
-    return this.prisma.customer.findMany({ orderBy: { createdAt: 'desc' } });
+  list(tenantId: string) {
+    return this.prisma.customer.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } });
   }
 
-  async create(dto: CreateCustomerDto) {
+  async create(tenantId: string, dto: CreateCustomerDto) {
     const mobile = dto.mobile.replace(/\D/g, '');
     if (mobile.length < 8) throw new BadRequestException('Mobile is required');
 
     try {
       return await this.prisma.customer.create({
-        data: { name: dto.name.trim(), mobile },
+        data: { tenantId, name: dto.name.trim(), mobile },
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -33,8 +33,8 @@ export class CustomersService {
     }
   }
 
-  async update(id: string, dto: UpdateCustomerDto) {
-    const exists = await this.prisma.customer.findUnique({ where: { id } });
+  async update(tenantId: string, id: string, dto: UpdateCustomerDto) {
+    const exists = await this.prisma.customer.findFirst({ where: { id, tenantId } });
     if (!exists) throw new NotFoundException('Customer not found');
 
     const mobile = dto.mobile ? dto.mobile.replace(/\D/g, '') : undefined;

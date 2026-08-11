@@ -6,26 +6,17 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthenticatedUser } from '../auth/authenticated-user';
+import { assertStoreInScope, requireTenantId, resolveSingleStoreId } from '../auth/tenant-scope.util';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { ReceivePurchaseOrderDto } from './dto/receive-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
-
-type AuthUser = {
-  sub?: string;
-  userId?: string;
-  id?: string;
-};
-
-function requestUserId(user: AuthUser | undefined): string | undefined {
-  return user?.sub || user?.userId || user?.id;
-}
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('purchase-orders')
@@ -33,32 +24,32 @@ export class PurchaseOrdersController {
   constructor(private readonly purchaseOrders: PurchaseOrdersService) {}
 
   @Post()
-  @Roles('ADMIN', 'MANAGER')
-  create(@Req() req: { user?: AuthUser }, @Body() dto: CreatePurchaseOrderDto) {
-    const userId = requestUserId(req.user);
-    if (!userId) throw new UnauthorizedException('Invalid token payload');
-    return this.purchaseOrders.create(userId, dto);
+  @Roles('TENANT_ADMIN', 'STORE_MANAGER')
+  create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePurchaseOrderDto) {
+    const storeId = dto.storeId ? assertStoreInScope(user, dto.storeId) : resolveSingleStoreId(user);
+    return this.purchaseOrders.create(requireTenantId(user), storeId, user.userId, dto);
   }
 
   @Get()
-  @Roles('ADMIN', 'MANAGER', 'STAFF')
-  list() {
-    return this.purchaseOrders.list();
+  @Roles('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'INVENTORY_USER', 'REPORTING_USER')
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.purchaseOrders.list(user.storeIds ?? []);
   }
 
   @Get(':id')
-  @Roles('ADMIN', 'MANAGER', 'STAFF')
-  getById(@Param('id', ParseUUIDPipe) id: string) {
-    return this.purchaseOrders.getById(id);
+  @Roles('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'INVENTORY_USER', 'REPORTING_USER')
+  getById(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.purchaseOrders.getById(user.storeIds ?? [], id);
   }
 
   @Post(':id/receive')
-  @Roles('ADMIN', 'MANAGER')
+  @Roles('TENANT_ADMIN', 'STORE_MANAGER', 'INVENTORY_USER')
   receive(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReceivePurchaseOrderDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.purchaseOrders.receive(id, dto, idempotencyKey);
+    return this.purchaseOrders.receive(user.storeIds ?? [], id, dto, idempotencyKey);
   }
 }
