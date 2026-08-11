@@ -34,24 +34,142 @@ enum PaymentMethod {
   OTHERS
 }
 
-model Role {
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum StoreStatus {
+  ACTIVE
+  INACTIVE
+}
+
+// TENANT roles operate across every store in their tenant.
+// STORE roles operate only on the stores they're explicitly assigned to (UserStore).
+enum RoleScope {
+  TENANT
+  STORE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// PLATFORM AUTHORITY — separate from tenant authority by design.
+// A User has EITHER a platformRoleId (platform staff, no tenant) OR a
+// tenantId + roleId (a tenant user) — never both. Enforced by a CHECK
+// constraint added in the migration (see migration.sql), not just convention.
+// ─────────────────────────────────────────────────────────────────────────
+
+model PlatformRole {
   id    String @id @default(uuid())
-  name  String @unique
+  name  String @unique // SYSTEM_SUPER_USER
   users User[]
 }
 
+model Tenant {
+  id           String        @id @default(uuid())
+  name         String
+  slug         String        @unique
+  status       TenantStatus  @default(ACTIVE)
+  stores       Store[]
+  users        User[]
+  roles        Role[]
+  categories   Category[]
+  products     Product[]
+  barcodes     Barcode[]
+  customers    Customer[]
+  suppliers    Supplier[]
+  auditLogs    AuditLog[]
+  config       TenantConfig?
+  featureFlags FeatureFlag[]
+  subscription Subscription?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Store {
+  id               String            @id @default(uuid())
+  tenantId         String
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name             String
+  code             String
+  address          String?
+  timezone         String            @default("Asia/Kolkata")
+  status           StoreStatus       @default(ACTIVE)
+  userStores       UserStore[]
+  inventory        StoreInventory[]
+  inventoryBatches InventoryBatch[]
+  stockAdjustments StockAdjustment[]
+  sales            Sale[]
+  purchaseOrders   PurchaseOrder[]
+  auditLogs        AuditLog[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+// Tenant-scoped role (TENANT_ADMIN, TENANT_MANAGER, STORE_MANAGER, CASHIER,
+// INVENTORY_USER, REPORTING_USER). Distinct from PlatformRole above.
+model Role {
+  id       String    @id @default(uuid())
+  tenantId String
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name     String
+  scope    RoleScope
+  users    User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
 model User {
-  id                    String            @id @default(uuid())
-  fullName              String
-  email                 String            @unique
-  passwordHash          String
-  status                UserStatus        @default(ACTIVE)
-  roleId                String
-  role                  Role              @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  createdSales          Sale[]            @relation("SalesCreatedBy")
+  id           String  @id @default(uuid())
+  fullName     String
+  email        String  @unique
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+
+  // Platform authority (mutually exclusive with tenantId — see CHECK constraint)
+  platformRoleId String?
+  platformRole   PlatformRole? @relation(fields: [platformRoleId], references: [id], onDelete: Restrict)
+
+  // Tenant authority
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  roleId   String?
+  role     Role?   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  stores                UserStore[]
   moduleAccess          UserModuleAccess?
+  createdSales          Sale[]            @relation("SalesCreatedBy")
   purchaseOrdersCreated PurchaseOrder[]   @relation("PurchaseOrdersCreated")
+  auditLogs             AuditLog[]
   createdAt             DateTime          @default(now())
+
+  @@index([tenantId])
+  @@index([platformRoleId])
+}
+
+// Many-to-many: a STORE-scope user can be assigned to one or more stores
+// within their tenant. TENANT-scope users don't need rows here — they
+// operate across all of their tenant's stores implicitly.
+model UserStore {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, storeId])
+  @@index([storeId])
 }
 
 model UserModuleAccess {
@@ -68,15 +186,28 @@ model UserModuleAccess {
   updatedAt      DateTime @updatedAt
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// TENANT PRODUCT CATALOG vs STORE INVENTORY — kept explicitly distinct.
+// Product is the tenant-wide catalog entry (one row for "Coca Cola 500ml").
+// StoreInventory holds the per-store quantity for that product.
+// ─────────────────────────────────────────────────────────────────────────
+
 model Category {
   id       String    @id @default(uuid())
-  name     String    @unique
+  tenantId String
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name     String
   products Product[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
 }
 
 model Product {
   id                 String              @id @default(uuid())
-  sku                String              @unique
+  tenantId           String
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sku                String
   name               String
   categoryId         String
   category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -85,37 +216,53 @@ model Product {
   taxPercent         Decimal             @default(0) @db.Decimal(5, 2)
   status             ProductStatus       @default(ACTIVE)
   barcodes           Barcode[]
-  inventory          InventoryItem?
+  storeInventory     StoreInventory[]
   inventoryBatches   InventoryBatch[]
   saleItems          SaleItem[]
   stockAdjustments   StockAdjustment[]
   purchaseOrderItems PurchaseOrderItem[]
   createdAt          DateTime            @default(now())
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
 }
 
 model Barcode {
   id        String        @id @default(uuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   productId String
   product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  value     String        @unique
+  value     String
   type      String        @default("EAN-13")
   isPrimary Boolean       @default(false)
   status    BarcodeStatus @default(ACTIVE)
   createdAt DateTime      @default(now())
+
+  @@unique([tenantId, value])
+  @@index([productId])
 }
 
-model InventoryItem {
+model StoreInventory {
   id           String   @id @default(uuid())
-  productId    String   @unique
+  storeId      String
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  productId    String
   product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   quantity     Int      @default(0)
   reorderLevel Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@unique([productId, storeId])
+  @@index([storeId])
 }
 
 model InventoryBatch {
-  id        String  @id @default(uuid())
+  id      String @id @default(uuid())
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
@@ -132,21 +279,31 @@ model InventoryBatch {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([storeId])
+  @@index([productId])
 }
 
 model StockAdjustment {
   id        String   @id @default(uuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
   delta     Int
   reason    String
   notes     String?
   createdAt DateTime @default(now())
+
+  @@index([storeId])
+  @@index([productId])
 }
 
 model Sale {
   id             String     @id @default(uuid())
-  invoiceNo      String     @unique
+  storeId        String
+  store          Store      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  invoiceNo      String
   status         SaleStatus @default(COMPLETED)
   totalAmount    Decimal    @db.Decimal(12, 2)
   taxAmount      Decimal    @default(0) @db.Decimal(12, 2)
@@ -156,6 +313,9 @@ model Sale {
   items          SaleItem[]
   payment        Payment?
   createdAt      DateTime   @default(now())
+
+  @@unique([storeId, invoiceNo])
+  @@index([storeId, createdAt])
 }
 
 model SaleItem {
@@ -183,7 +343,9 @@ model Payment {
 
 model PurchaseOrder {
   id             String              @id @default(uuid())
-  poNumber       String              @unique
+  storeId        String
+  store          Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  poNumber       String
   supplierName   String
   supplierMobile String?
   supplierEmail  String?
@@ -195,6 +357,9 @@ model PurchaseOrder {
   items          PurchaseOrderItem[]
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
+
+  @@unique([storeId, poNumber])
+  @@index([storeId])
 }
 
 model PurchaseOrderItem {
@@ -212,18 +377,100 @@ model PurchaseOrderItem {
 
 model Customer {
   id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name      String
-  mobile    String   @unique
+  mobile    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, mobile])
+  @@index([tenantId])
 }
 
 model Supplier {
   id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name      String
   contactNo String
   address   String?
-  gstNo     String?  @unique
+  gstNo     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, gstNo])
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// AUDIT / SAAS CONFIG / SUBSCRIPTION SCAFFOLDING
+// ─────────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  tenantId      String?
+  tenant        Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  storeId       String?
+  store         Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action        String
+  entityType    String
+  entityId      String?
+  result        String
+  metadata      Json?
+  correlationId String?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([storeId, createdAt])
+  @@index([userId])
+}
+
+model TenantConfig {
+  tenantId        String   @id
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessName    String?
+  logoUrl         String?
+  currency        String   @default("INR")
+  timezone        String   @default("Asia/Kolkata")
+  taxConfig       Json?
+  receiptSettings Json?
+  businessHours   Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model FeatureFlag {
+  id        String   @id @default(uuid())
+  tenantId  String?
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key       String
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, key])
+}
+
+model Plan {
+  id            String         @id @default(uuid())
+  name          String         @unique
+  maxStores     Int?
+  maxUsers      Int?
+  subscriptions Subscription[]
+  createdAt     DateTime       @default(now())
+}
+
+model Subscription {
+  tenantId         String              @id
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId           String
+  plan             Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status           SubscriptionStatus  @default(TRIALING)
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 }
