@@ -14,6 +14,7 @@ import { ReportsModule } from './reports/reports.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { CustomersModule } from './customers/customers.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
+import { PlatformModule } from './platform/platform.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { SuppliersModule } from './suppliers/suppliers.module';
     PurchaseOrdersModule,
     CustomersModule,
     SuppliersModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
   providers: [
