@@ -12,14 +12,15 @@ import { UpdateSupplierDto } from './dto/update-supplier.dto';
 export class SuppliersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list() {
-    return this.prisma.supplier.findMany({ orderBy: { createdAt: 'desc' } });
+  list(tenantId: string) {
+    return this.prisma.supplier.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } });
   }
 
-  async create(dto: CreateSupplierDto) {
+  async create(tenantId: string, dto: CreateSupplierDto) {
     try {
       return await this.prisma.supplier.create({
         data: {
+          tenantId,
           name: dto.name.trim(),
           contactNo: dto.contactNo.trim(),
           address: dto.address?.trim() || undefined,
@@ -34,8 +35,8 @@ export class SuppliersService {
     }
   }
 
-  async update(id: string, dto: UpdateSupplierDto) {
-    const exists = await this.prisma.supplier.findUnique({ where: { id } });
+  async update(tenantId: string, id: string, dto: UpdateSupplierDto) {
+    const exists = await this.prisma.supplier.findFirst({ where: { id, tenantId } });
     if (!exists) throw new NotFoundException('Supplier not found');
 
     try {

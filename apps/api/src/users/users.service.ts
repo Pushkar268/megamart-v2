@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -12,6 +12,26 @@ type AccessShape = {
   reports: boolean;
   purchaseOrders: boolean;
 };
+
+const userSelect = {
+  id: true,
+  fullName: true,
+  email: true,
+  status: true,
+  createdAt: true,
+  role: { select: { id: true, name: true, scope: true } },
+  stores: { select: { store: { select: { id: true, name: true, code: true } } } },
+  moduleAccess: {
+    select: {
+      products: true,
+      inventory: true,
+      sales: true,
+      users: true,
+      reports: true,
+      purchaseOrders: true,
+    },
+  },
+} as const;
 
 @Injectable()
 export class UsersService {
@@ -33,7 +53,7 @@ export class UsersService {
   private defaultAccessForRole(roleName?: string): AccessShape {
     const role = (roleName || '').toUpperCase();
 
-    if (role === 'ADMIN') {
+    if (role === 'TENANT_ADMIN') {
       return {
         products: true,
         inventory: true,
@@ -44,7 +64,7 @@ export class UsersService {
       };
     }
 
-    if (role === 'MANAGER') {
+    if (role === 'TENANT_MANAGER' || role === 'STORE_MANAGER') {
       return {
         products: true,
         inventory: true,
@@ -55,6 +75,29 @@ export class UsersService {
       };
     }
 
+    if (role === 'INVENTORY_USER') {
+      return {
+        products: false,
+        inventory: true,
+        sales: false,
+        users: false,
+        reports: false,
+        purchaseOrders: true,
+      };
+    }
+
+    if (role === 'REPORTING_USER') {
+      return {
+        products: false,
+        inventory: false,
+        sales: false,
+        users: false,
+        reports: true,
+        purchaseOrders: false,
+      };
+    }
+
+    // CASHIER and any unrecognized role: least privilege
     return {
       products: false,
       inventory: false,
@@ -78,41 +121,36 @@ export class UsersService {
     };
   }
 
-  async listUsers() {
+  async listUsers(tenantId: string) {
     // SEC-030: never expose passwordHash
     return this.prisma.user.findMany({
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        status: true,
-        createdAt: true,
-        role: { select: { id: true, name: true } },
-        moduleAccess: {
-          select: {
-            products: true,
-            inventory: true,
-            sales: true,
-            users: true,
-            reports: true,
-            purchaseOrders: true,
-          },
-        },
-      },
+      where: { tenantId },
+      select: userSelect,
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async createUser(dto: CreateUserDto) {
+  async createUser(tenantId: string, dto: CreateUserDto) {
     const role = await this.prisma.role.findUnique({
-      where: { name: dto.roleName.toUpperCase() },
+      where: { tenantId_name: { tenantId, name: dto.roleName.toUpperCase() } },
     });
     if (!role) throw new BadRequestException('Invalid role');
 
+    if (role.scope === 'STORE' && (!dto.storeIds || dto.storeIds.length === 0)) {
+      throw new BadRequestException('storeIds is required for this role');
+    }
+
+    if (dto.storeIds?.length) {
+      const validStores = await this.prisma.store.count({
+        where: { id: { in: dto.storeIds }, tenantId },
+      });
+      if (validStores !== dto.storeIds.length) {
+        throw new BadRequestException('One or more storeIds are invalid for this tenant');
+      }
+    }
+
     const email = dto.email.trim().toLowerCase();
-    const existing = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new BadRequestException('Email already exists');
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
@@ -123,6 +161,7 @@ export class UsersService {
         fullName: dto.fullName.trim(),
         email,
         passwordHash,
+        tenantId,
         roleId: role.id,
         moduleAccess: {
           create: {
@@ -134,36 +173,23 @@ export class UsersService {
             purchaseOrders: base.purchaseOrders,
           },
         },
+        stores:
+          role.scope === 'STORE' && dto.storeIds?.length
+            ? { create: dto.storeIds.map((storeId) => ({ storeId })) }
+            : undefined,
       },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        status: true,
-        createdAt: true,
-        role: { select: { id: true, name: true } },
-        moduleAccess: {
-          select: {
-            products: true,
-            inventory: true,
-            sales: true,
-            users: true,
-            reports: true,
-            purchaseOrders: true,
-          },
-        },
-      },
+      select: userSelect,
     });
 
     return user;
   }
 
-  async getUserAccess(userId?: string, roleName?: string, email?: string) {
+  async getUserAccess(tenantId: string, userId?: string, roleName?: string, email?: string) {
     if (!userId && !email) throw new BadRequestException('User identity missing');
 
-    const where = userId ? { id: userId } : { email: (email || '').toLowerCase() };
+    const where = userId ? { id: userId, tenantId } : { email: (email || '').toLowerCase(), tenantId };
 
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.user.findFirst({
       where,
       include: { role: true, moduleAccess: true },
     });
@@ -173,13 +199,22 @@ export class UsersService {
     return this.mapAccess(user.moduleAccess, roleName || user.role?.name);
   }
 
-  async getUserAccessByIdentity(identity: { userId?: string; email?: string; roleName?: string }) {
-    return this.getUserAccess(identity.userId, identity.roleName, identity.email);
+  async getUserAccessByIdentity(
+    tenantId: string,
+    identity: { userId?: string; email?: string; roleName?: string },
+  ) {
+    return this.getUserAccess(tenantId, identity.userId, identity.roleName, identity.email);
   }
 
-  async updateUserAccess(userId: string, dto: UpdateUserAccessDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+  async updateUserAccess(tenantId: string, callerId: string, userId: string, dto: UpdateUserAccessDto) {
+    // A user must never be able to widen or narrow their own authorization
+    // context — module access changes only apply to other users.
+    if (callerId === userId) {
+      throw new ForbiddenException('You cannot change your own access');
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, tenantId },
       include: { role: true },
     });
 
@@ -206,4 +241,3 @@ export class UsersService {
     return this.mapAccess(access, user.role?.name);
   }
 }
-

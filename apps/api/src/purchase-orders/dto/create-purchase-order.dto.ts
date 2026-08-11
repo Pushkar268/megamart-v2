@@ -28,6 +28,10 @@ class CreatePurchaseOrderItemDto {
 }
 
 export class CreatePurchaseOrderDto {
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
+
   @IsString()
   @IsNotEmpty()
   supplierName!: string;

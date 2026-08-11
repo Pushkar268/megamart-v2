@@ -27,7 +27,7 @@ export class AuthService {
     const normalized = this.normalizeEmail(email);
     const user = await this.prisma.user.findUnique({
       where: { email: normalized },
-      include: { role: true },
+      include: { role: true, platformRole: true },
     });
 
     // Uniform failure path (SEC-019): always compare against a hash
@@ -68,12 +68,29 @@ export class AuthService {
     // SEC-019: identical message for bad user / bad password / inactive
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      roleId: user.roleId,
-    };
+    // Deliberately minimal payload — tenantId/storeIds/role are never signed
+    // into the token. JwtStrategy.validate() re-derives the full security
+    // context from the database on every request, so a stale or tampered
+    // claim in an old token can never grant access to a moved/removed user.
+    const payload = { sub: user.id };
     const token = await this.jwt.signAsync(payload);
+
+    if (user.platformRoleId && user.platformRole) {
+      return {
+        accessToken: token,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          scope: 'PLATFORM' as const,
+          platformRoleName: user.platformRole.name,
+        },
+      };
+    }
+
+    const storeIds = user.roleId
+      ? await this.resolveStoreIds(user.id, user.tenantId, user.role?.scope)
+      : [];
 
     return {
       accessToken: token,
@@ -81,9 +98,33 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        scope: 'TENANT' as const,
+        tenantId: user.tenantId,
         roleId: user.roleId,
-        roleName: user.role.name,
+        roleName: user.role?.name,
+        roleScope: user.role?.scope,
+        storeIds,
       },
     };
+  }
+
+  private async resolveStoreIds(
+    userId: string,
+    tenantId: string | null,
+    roleScope: string | undefined,
+  ): Promise<string[]> {
+    if (roleScope === 'STORE') {
+      const assignments = await this.prisma.userStore.findMany({
+        where: { userId },
+        select: { storeId: true },
+      });
+      return assignments.map((a) => a.storeId);
+    }
+    if (!tenantId) return [];
+    const stores = await this.prisma.store.findMany({
+      where: { tenantId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    return stores.map((s) => s.id);
   }
 }

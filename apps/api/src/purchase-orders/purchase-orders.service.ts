@@ -54,7 +54,7 @@ export class PurchaseOrdersService {
     }
   }
 
-  private async generatePoNumber(tx: Prisma.TransactionClient) {
+  private async generatePoNumber(tx: Prisma.TransactionClient, storeId: string) {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -65,19 +65,19 @@ export class PurchaseOrdersService {
     const end = new Date(yyyy, now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
 
     const count = await tx.purchaseOrder.count({
-      where: { createdAt: { gte: start, lt: end } },
+      where: { storeId, createdAt: { gte: start, lt: end } },
     });
 
     return `PO-${datePart}-${String(count + 1).padStart(4, '0')}`;
   }
 
-  async create(userId: string, dto: CreatePurchaseOrderDto) {
+  async create(tenantId: string, storeId: string, userId: string, dto: CreatePurchaseOrderDto) {
     if (!dto.items?.length) throw new BadRequestException('At least one item is required');
     if (!dto.supplierName?.trim()) throw new BadRequestException('Supplier name is required');
 
     const productIds = [...new Set(dto.items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
-      where: { id: { in: productIds } },
+      where: { id: { in: productIds }, tenantId },
     });
 
     if (products.length !== productIds.length) {
@@ -85,7 +85,7 @@ export class PurchaseOrdersService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const poNumber = await this.generatePoNumber(tx);
+      const poNumber = await this.generatePoNumber(tx, storeId);
 
       const items = dto.items.map((i) => {
         const quantity = Number(i.quantity);
@@ -105,6 +105,7 @@ export class PurchaseOrdersService {
 
       return tx.purchaseOrder.create({
         data: {
+          storeId,
           poNumber,
           supplierName: dto.supplierName.trim(),
           supplierMobile: dto.supplierMobile?.trim() || undefined,
@@ -120,16 +121,17 @@ export class PurchaseOrdersService {
     });
   }
 
-  async list() {
+  async list(storeIds: string[]) {
     return this.prisma.purchaseOrder.findMany({
+      where: { storeId: { in: storeIds } },
       include: poInclude,
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async getById(id: string) {
-    const po = await this.prisma.purchaseOrder.findUnique({
-      where: { id },
+  async getById(storeIds: string[], id: string) {
+    const po = await this.prisma.purchaseOrder.findFirst({
+      where: { id, storeId: { in: storeIds } },
       include: poInclude,
     });
 
@@ -137,14 +139,14 @@ export class PurchaseOrdersService {
     return po;
   }
 
-  async receive(id: string, dto: ReceivePurchaseOrderDto, idempotencyKey?: string) {
+  async receive(storeIds: string[], id: string, dto: ReceivePurchaseOrderDto, idempotencyKey?: string) {
     if (!dto.items?.length) throw new BadRequestException('At least one receive row is required');
 
     this.consumeIdempotencyKey(idempotencyKey, id);
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const po = await tx.purchaseOrder.findUnique({
-        where: { id },
+      const po = await tx.purchaseOrder.findFirst({
+        where: { id, storeId: { in: storeIds } },
         include: { items: true },
       });
 
@@ -191,6 +193,7 @@ export class PurchaseOrdersService {
 
         await tx.inventoryBatch.create({
           data: {
+            storeId: po.storeId,
             productId: poItem.productId,
             purchaseOrderId: po.id,
             purchaseOrderItemId: poItem.id,
@@ -204,19 +207,20 @@ export class PurchaseOrdersService {
           },
         });
 
-        const existingInv = await tx.inventoryItem.findUnique({
-          where: { productId: poItem.productId },
+        const existingInv = await tx.storeInventory.findUnique({
+          where: { productId_storeId: { productId: poItem.productId, storeId: po.storeId } },
         });
 
         if (existingInv) {
-          await tx.inventoryItem.update({
-            where: { productId: poItem.productId },
+          await tx.storeInventory.update({
+            where: { productId_storeId: { productId: poItem.productId, storeId: po.storeId } },
             data: { quantity: { increment: qtyReceived } },
           });
         } else {
-          await tx.inventoryItem.create({
+          await tx.storeInventory.create({
             data: {
               productId: poItem.productId,
+              storeId: po.storeId,
               quantity: qtyReceived,
               reorderLevel: 0,
             },
@@ -226,6 +230,7 @@ export class PurchaseOrdersService {
         await tx.stockAdjustment.create({
           data: {
             productId: poItem.productId,
+            storeId: po.storeId,
             delta: qtyReceived,
             reason: 'PURCHASE_RECEIPT',
             notes: `PO ${po.poNumber} | Batch ${batchNo}`,

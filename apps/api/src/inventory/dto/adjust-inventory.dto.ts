@@ -12,6 +12,10 @@ export class AdjustInventoryDto {
   @IsUUID()
   productId!: string;
 
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
+
   @Type(() => Number)
   @IsInt()
   delta!: number;

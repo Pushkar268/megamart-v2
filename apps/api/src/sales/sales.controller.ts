@@ -6,26 +6,17 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthenticatedUser } from '../auth/authenticated-user';
+import { assertStoreInScope, requireTenantId, resolveSingleStoreId } from '../auth/tenant-scope.util';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SalesService } from './sales.service';
-
-type AuthUser = {
-  sub?: string;
-  userId?: string;
-  id?: string;
-};
-
-function requestUserId(user: AuthUser | undefined): string | undefined {
-  return user?.sub || user?.userId || user?.id;
-}
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('sales')
@@ -33,35 +24,35 @@ export class SalesController {
   constructor(private readonly sales: SalesService) {}
 
   @Post()
-  @Roles('ADMIN', 'MANAGER', 'STAFF')
+  @Roles('TENANT_ADMIN', 'STORE_MANAGER', 'CASHIER')
   create(
-    @Req() req: { user?: AuthUser },
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateSaleDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    const userId = requestUserId(req.user);
-    if (!userId) throw new UnauthorizedException('Invalid token payload');
-    return this.sales.createSale(userId, dto, idempotencyKey);
+    const storeId = dto.storeId ? assertStoreInScope(user, dto.storeId) : resolveSingleStoreId(user);
+    return this.sales.createSale(requireTenantId(user), storeId, user.userId, dto, idempotencyKey);
   }
 
   @Post(':id/refund')
-  @Roles('ADMIN', 'MANAGER')
+  @Roles('TENANT_ADMIN', 'STORE_MANAGER')
   refund(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: RefundSaleDto,
   ) {
-    return this.sales.refundSale(id, body.reason, body.notes);
+    return this.sales.refundSale(user.storeIds ?? [], id, body.reason, body.notes);
   }
 
   @Get()
-  @Roles('ADMIN', 'MANAGER', 'STAFF')
-  list() {
-    return this.sales.listSales();
+  @Roles('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'CASHIER', 'REPORTING_USER')
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.sales.listSales(user.storeIds ?? []);
   }
 
   @Get(':id')
-  @Roles('ADMIN', 'MANAGER', 'STAFF')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.sales.getSale(id);
+  @Roles('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'CASHIER', 'REPORTING_USER')
+  get(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.sales.getSale(user.storeIds ?? [], id);
   }
 }
