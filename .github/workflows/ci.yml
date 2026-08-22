@@ -10,39 +10,70 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '20'
+
 jobs:
   test-and-build:
     name: Test & build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: megamart
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: megamart
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U megamart"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://megamart:ci_test_only@localhost:5432/megamart
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        # No `version:` here — package.json's "packageManager": "pnpm@9.4.0"
+        # already pins it, and pnpm/action-setup@v4 errors out if both are
+        # set at once (ERR: "Multiple versions of pnpm specified").
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: npm
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations (CI test database)
+        working-directory: apps/api
+        run: npx prisma migrate deploy
 
       - name: Generate Prisma client
         working-directory: apps/api
         run: npx prisma generate
 
+      - name: Type-check
+        run: pnpm build
+
       - name: API unit tests
         working-directory: apps/api
-        run: npm test
+        run: pnpm test
 
-      - name: Build API
+      - name: API integration tests (real database)
         working-directory: apps/api
-        run: npm run build
-
-      - name: Build Web
-        working-directory: apps/web
-        env:
-          VITE_API_BASE_URL: /api
-        run: npm run build
+        run: pnpm test:integration
