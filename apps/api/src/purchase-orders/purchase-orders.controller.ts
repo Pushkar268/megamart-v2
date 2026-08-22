@@ -12,8 +12,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { ActiveStore } from '../auth/active-store.decorator';
 import { AuthenticatedUser } from '../auth/authenticated-user';
-import { assertStoreInScope, requireTenantId, resolveSingleStoreId } from '../auth/tenant-scope.util';
+import { requireTenantId, resolveActiveStoreId } from '../auth/tenant-scope.util';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { ReceivePurchaseOrderDto } from './dto/receive-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
@@ -25,8 +26,12 @@ export class PurchaseOrdersController {
 
   @Post()
   @Roles('TENANT_ADMIN', 'STORE_MANAGER')
-  create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePurchaseOrderDto) {
-    const storeId = dto.storeId ? assertStoreInScope(user, dto.storeId) : resolveSingleStoreId(user);
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreatePurchaseOrderDto,
+    @ActiveStore() activeStore: string | undefined,
+  ) {
+    const storeId = resolveActiveStoreId(user, dto.storeId, activeStore);
     return this.purchaseOrders.create(requireTenantId(user), storeId, user.userId, dto);
   }
 
