@@ -1,79 +1,94 @@
 name: Deploy
 
-# Flow
-#   develop → test/build → Stage (auto)
-#   main    → test/build → Stage (auto) → GitHub "production" approval (UAT) → Prod
-#   manual  → choose staging / production (prod still requires approval)
+# Flow (current): push to main -> test/build -> deploy to Staging (EC2, ap-south-1)
+#
+# Production is deliberately NOT wired up yet — there is no production
+# infrastructure provisioned. The staging job below is the only target.
+# When production infra exists, re-add a deploy-production job gated behind
+# a GitHub "production" Environment with required reviewers (the pattern
+# this workflow used to have) — do not repoint it at the same EC2 host used
+# for staging.
 
 on:
   push:
-    branches: [main, develop]
-  workflow_dispatch:
-    inputs:
-      deploy_staging:
-        description: Deploy to staging
-        type: boolean
-        default: true
-      deploy_production:
-        description: Deploy to production (requires GitHub environment approval)
-        type: boolean
-        default: false
+    branches: [main]
+  workflow_dispatch: {}
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
 
 jobs:
   test-and-build:
     name: Test & build
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    outputs:
-      should_stage: ${{ steps.flags.outputs.should_stage }}
-      should_prod: ${{ steps.flags.outputs.should_prod }}
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: megamart
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: megamart
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U megamart"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://megamart:ci_test_only@localhost:5432/megamart
 
     steps:
-      - name: Decide targets
-        id: flags
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "should_stage=${{ inputs.deploy_staging }}" >> "$GITHUB_OUTPUT"
-            echo "should_prod=${{ inputs.deploy_production }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.ref }}" = "refs/heads/develop" ]; then
-            echo "should_stage=true" >> "$GITHUB_OUTPUT"
-            echo "should_prod=false" >> "$GITHUB_OUTPUT"
-          else
-            # main (and default): stage then prod-after-approval
-            echo "should_stage=true" >> "$GITHUB_OUTPUT"
-            echo "should_prod=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
-          node-version: '20'
-          cache: npm
+          version: ${{ env.PNPM_VERSION }}
 
-      - run: npm ci
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
 
-      - name: Prisma generate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations (CI test database)
+        working-directory: apps/api
+        run: npx prisma migrate deploy
+
+      - name: Generate Prisma client
         working-directory: apps/api
         run: npx prisma generate
 
-      - name: API tests
+      - name: API unit tests
         working-directory: apps/api
-        run: npm test
+        run: pnpm test
+
+      - name: API integration tests
+        working-directory: apps/api
+        run: pnpm test:integration
 
       - name: Build API
-        working-directory: apps/api
-        run: npm run build
+        run: pnpm --filter megamart-api build
 
       - name: Build Web
-        working-directory: apps/web
         env:
           VITE_API_BASE_URL: ${{ vars.STAGING_VITE_API_BASE_URL || '/api' }}
-        run: npm run build
+        run: pnpm --filter @megamart/web build
 
       - name: Upload API artifact
         uses: actions/upload-artifact@v4
@@ -83,8 +98,6 @@ jobs:
             apps/api/dist
             apps/api/prisma
             apps/api/package.json
-            apps/api/nest-cli.json
-            apps/api/tsconfig.json
           retention-days: 7
 
       - name: Upload Web artifact
@@ -95,9 +108,8 @@ jobs:
           retention-days: 7
 
   deploy-staging:
-    name: Deploy → Staging
+    name: Deploy → Staging (EC2)
     needs: test-and-build
-    if: needs.test-and-build.outputs.should_stage == 'true'
     runs-on: ubuntu-latest
     environment:
       name: staging
@@ -133,7 +145,7 @@ jobs:
       - name: Remote deploy
         run: |
           ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            "bash ${{ secrets.DEPLOY_PATH }}/remote-deploy.sh '${{ secrets.DEPLOY_PATH }}' '${{ vars.PM2_APP_NAME || 'megamart-api-stage' }}'"
+            "bash ${{ secrets.DEPLOY_PATH }}/remote-deploy.sh '${{ secrets.DEPLOY_PATH }}' 'megamart-api-staging'"
 
       - name: Health check
         run: |
@@ -146,81 +158,4 @@ jobs:
             sleep 5
           done
           echo "Staging health check failed: $URL"
-          exit 1
-
-  deploy-production:
-    name: Deploy → Production (after UAT approval)
-    needs: [test-and-build, deploy-staging]
-    # Runs only when prod requested AND staging succeeded (or was not required/skipped)
-    if: |
-      always() &&
-      needs.test-and-build.result == 'success' &&
-      needs.test-and-build.outputs.should_prod == 'true' &&
-      (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
-    runs-on: ubuntu-latest
-    # GitHub Environment "production" must require reviewers = UAT approval gate
-    environment:
-      name: production
-      url: ${{ vars.APP_URL }}
-    timeout-minutes: 25
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-
-      - run: npm ci
-
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Rebuild web for production API URL
-        working-directory: apps/web
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '/api' }}
-        run: |
-          npm run build
-          rm -rf ../../artifacts/web-dist
-          mkdir -p ../../artifacts/web-dist
-          cp -R dist/. ../../artifacts/web-dist/
-
-      - name: Prepare package
-        run: |
-          chmod +x scripts/prepare-deploy-package.sh scripts/remote-deploy.sh
-          ./scripts/prepare-deploy-package.sh artifacts deploy
-
-      - name: SSH setup
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Rsync
-        run: |
-          rsync -az --delete \
-            --exclude '.env' \
-            --exclude 'node_modules' \
-            deploy/ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/"
-
-      - name: Remote deploy
-        run: |
-          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            "bash ${{ secrets.DEPLOY_PATH }}/remote-deploy.sh '${{ secrets.DEPLOY_PATH }}' '${{ vars.PM2_APP_NAME || 'megamart-api' }}'"
-
-      - name: Health check
-        run: |
-          URL="${{ secrets.HEALTHCHECK_URL }}"
-          for i in 1 2 3 4 5 6; do
-            if curl -fsS "$URL" | grep -qi ok; then
-              echo "Production healthy: $URL"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "Production health check failed: $URL"
           exit 1
