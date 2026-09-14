@@ -19,7 +19,12 @@ const public_decorator_1 = require("./public.decorator");
 const jwt_auth_guard_1 = require("./jwt-auth.guard");
 const login_dto_1 = require("./dto/login.dto");
 const change_password_dto_1 = require("./dto/change-password.dto");
+const login_rate_limit_guard_1 = require("./login-rate-limit.guard");
+function requestUserId(user) {
+    return user?.sub || user?.userId || user?.id || '';
+}
 let AuthController = class AuthController {
+    authService;
     constructor(authService) {
         this.authService = authService;
     }
@@ -27,12 +32,16 @@ let AuthController = class AuthController {
         return this.authService.login(dto.email, dto.password);
     }
     changePassword(req, dto) {
-        return this.authService.changePassword(req.user.sub, dto.currentPassword, dto.newPassword);
+        const userId = requestUserId(req.user);
+        if (!userId)
+            throw new common_1.UnauthorizedException('Unauthorized');
+        return this.authService.changePassword(userId, dto.currentPassword, dto.newPassword);
     }
 };
 exports.AuthController = AuthController;
 __decorate([
     (0, public_decorator_1.Public)(),
+    (0, common_1.UseGuards)(login_rate_limit_guard_1.LoginRateLimitGuard),
     (0, common_1.Post)('login'),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),

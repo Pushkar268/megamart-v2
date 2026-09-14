@@ -1,34 +1,39 @@
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 export declare class SuppliersService {
     private readonly prisma;
     constructor(prisma: PrismaService);
-    list(): import(".prisma/client").Prisma.PrismaPromise<{
+    list(tenantId: string): Prisma.PrismaPromise<{
         name: string;
         id: string;
         createdAt: Date;
         updatedAt: Date;
-        contactNo: string;
+        tenantId: string;
         address: string | null;
+        contactNo: string;
         gstNo: string | null;
     }[]>;
-    create(dto: CreateSupplierDto): import(".prisma/client").Prisma.Prisma__SupplierClient<{
+    create(tenantId: string, dto: CreateSupplierDto): Promise<{
         name: string;
         id: string;
         createdAt: Date;
         updatedAt: Date;
-        contactNo: string;
+        tenantId: string;
         address: string | null;
+        contactNo: string;
         gstNo: string | null;
-    }, never, import("@prisma/client/runtime/library").DefaultArgs, import(".prisma/client").Prisma.PrismaClientOptions>;
-    update(id: string, dto: UpdateSupplierDto): Promise<{
+    }>;
+    update(tenantId: string, id: string, dto: UpdateSupplierDto): Promise<{
         name: string;
         id: string;
         createdAt: Date;
         updatedAt: Date;
-        contactNo: string;
+        tenantId: string;
         address: string | null;
+        contactNo: string;
         gstNo: string | null;
     }>;
 }
+//# sourceMappingURL=suppliers.service.d.ts.map

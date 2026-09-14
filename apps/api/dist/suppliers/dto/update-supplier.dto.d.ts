@@ -4,3 +4,4 @@ export declare class UpdateSupplierDto {
     address?: string;
     gstNo?: string;
 }
+//# sourceMappingURL=update-supplier.dto.d.ts.map

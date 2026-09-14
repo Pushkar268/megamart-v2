@@ -3,3 +3,4 @@ export declare class AddBarcodeDto {
     type?: string;
     isPrimary?: boolean;
 }
+//# sourceMappingURL=add-barcode.dto.d.ts.map

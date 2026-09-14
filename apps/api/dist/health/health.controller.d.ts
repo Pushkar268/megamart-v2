@@ -3,3 +3,4 @@ export declare class HealthController {
         status: string;
     };
 }
+//# sourceMappingURL=health.controller.d.ts.map

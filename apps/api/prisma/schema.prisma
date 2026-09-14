@@ -474,3 +474,41 @@ model Subscription {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// GS1 MASTER BARCODE REGISTRY (Global / Shared across all Tenants)
+// ─────────────────────────────────────────────────────────────────────────
+
+enum Gs1Source {
+  OPEN_DATA
+  COMMUNITY
+  MANUAL
+  DATAKART
+}
+
+model Gs1Product {
+  id              String     @id @default(uuid())
+  gtin            String     @unique
+  productName     String
+  brandName       String?
+  description     String?
+  category        String?
+  hsnCode         String?
+  companyName     String?
+  netContent      String?
+  unitOfMeasure   String?
+  mrp             Decimal?   @db.Decimal(10, 2)
+  imageUrl        String?
+  source          Gs1Source  @default(OPEN_DATA)
+  confidenceScore Int        @default(80)
+  rawResponse     Json?
+  lastSyncedAt    DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([brandName])
+  @@index([productName])
+  @@index([hsnCode])
+  @@map("gs1_products")
+}
+

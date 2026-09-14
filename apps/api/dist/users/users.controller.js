@@ -17,75 +17,80 @@ const common_1 = require("@nestjs/common");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const roles_decorator_1 = require("../auth/roles.decorator");
 const roles_guard_1 = require("../auth/roles.guard");
+const current_user_decorator_1 = require("../auth/current-user.decorator");
+const tenant_scope_util_1 = require("../auth/tenant-scope.util");
 const create_user_dto_1 = require("./dto/create-user.dto");
 const update_user_access_dto_1 = require("./dto/update-user-access.dto");
 const users_service_1 = require("./users.service");
 let UsersController = class UsersController {
+    usersService;
     constructor(usersService) {
         this.usersService = usersService;
     }
-    listUsers() {
-        return this.usersService.listUsers();
+    listUsers(user) {
+        return this.usersService.listUsers((0, tenant_scope_util_1.requireTenantId)(user));
     }
-    createUser(dto) {
-        return this.usersService.createUser(dto);
+    createUser(user, dto) {
+        return this.usersService.createUser((0, tenant_scope_util_1.requireTenantId)(user), dto);
     }
-    getMyAccess(req) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
-        const userId = (_d = (_b = (_a = req === null || req === void 0 ? void 0 : req.user) === null || _a === void 0 ? void 0 : _a.sub) !== null && _b !== void 0 ? _b : (_c = req === null || req === void 0 ? void 0 : req.user) === null || _c === void 0 ? void 0 : _c.id) !== null && _d !== void 0 ? _d : (_e = req === null || req === void 0 ? void 0 : req.user) === null || _e === void 0 ? void 0 : _e.userId;
-        const email = (_f = req === null || req === void 0 ? void 0 : req.user) === null || _f === void 0 ? void 0 : _f.email;
-        const roleName = (_h = (_g = req === null || req === void 0 ? void 0 : req.user) === null || _g === void 0 ? void 0 : _g.roleName) !== null && _h !== void 0 ? _h : (_j = req === null || req === void 0 ? void 0 : req.user) === null || _j === void 0 ? void 0 : _j.role;
-        if (!userId && !email) {
-            throw new common_1.UnauthorizedException('Invalid user identity in token');
-        }
-        return this.usersService.getUserAccessByIdentity({ userId, email, roleName });
+    getMyAccess(user) {
+        // SEC-011: only return the caller's own access map
+        return this.usersService.getUserAccessByIdentity((0, tenant_scope_util_1.requireTenantId)(user), {
+            userId: user.userId,
+            email: user.email,
+            roleName: user.roleName,
+        });
     }
-    getUserAccess(id) {
-        return this.usersService.getUserAccess(id);
+    getUserAccess(user, id) {
+        return this.usersService.getUserAccess((0, tenant_scope_util_1.requireTenantId)(user), id);
     }
-    updateUserAccess(id, dto) {
-        return this.usersService.updateUserAccess(id, dto);
+    updateUserAccess(user, id, dto) {
+        return this.usersService.updateUserAccess((0, tenant_scope_util_1.requireTenantId)(user), user.userId, id, dto);
     }
 };
 exports.UsersController = UsersController;
 __decorate([
     (0, common_1.Get)(),
-    (0, roles_decorator_1.Roles)('ADMIN', 'MANAGER'),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'TENANT_MANAGER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], UsersController.prototype, "listUsers", null);
 __decorate([
     (0, common_1.Post)(),
-    (0, roles_decorator_1.Roles)('ADMIN'),
-    __param(0, (0, common_1.Body)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [create_user_dto_1.CreateUserDto]),
+    __metadata("design:paramtypes", [Object, create_user_dto_1.CreateUserDto]),
     __metadata("design:returntype", void 0)
 ], UsersController.prototype, "createUser", null);
 __decorate([
     (0, common_1.Get)('me/access'),
-    (0, roles_decorator_1.Roles)('ADMIN', 'MANAGER', 'STAFF'),
-    __param(0, (0, common_1.Req)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'CASHIER', 'INVENTORY_USER', 'REPORTING_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], UsersController.prototype, "getMyAccess", null);
 __decorate([
     (0, common_1.Get)(':id/access'),
-    (0, roles_decorator_1.Roles)('ADMIN'),
-    __param(0, (0, common_1.Param)('id')),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", void 0)
 ], UsersController.prototype, "getUserAccess", null);
 __decorate([
     (0, common_1.Put)(':id/access'),
-    (0, roles_decorator_1.Roles)('ADMIN'),
-    __param(0, (0, common_1.Param)('id')),
-    __param(1, (0, common_1.Body)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
+    __param(2, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, update_user_access_dto_1.UpdateUserAccessDto]),
+    __metadata("design:paramtypes", [Object, String, update_user_access_dto_1.UpdateUserAccessDto]),
     __metadata("design:returntype", void 0)
 ], UsersController.prototype, "updateUserAccess", null);
 exports.UsersController = UsersController = __decorate([

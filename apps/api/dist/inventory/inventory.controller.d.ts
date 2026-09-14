@@ -1,22 +1,26 @@
-import { InventoryService } from './inventory.service';
+import { AuthenticatedUser } from '../auth/authenticated-user';
 import { AdjustInventoryDto } from './dto/adjust-inventory.dto';
+import { InventoryService } from './inventory.service';
 export declare class InventoryController {
     private readonly inventory;
     constructor(inventory: InventoryService);
-    get(productId: string): Promise<{
+    adjust(user: AuthenticatedUser, dto: AdjustInventoryDto, activeStore: string | undefined): Promise<{
+        storeId: string;
         id: string;
         createdAt: Date;
-        quantity: number;
-        reorderLevel: number;
         updatedAt: Date;
         productId: string;
+        quantity: number;
+        reorderLevel: number;
     }>;
-    adjust(dto: AdjustInventoryDto): Promise<{
+    get(user: AuthenticatedUser, productId: string, activeStore: string | undefined, storeId?: string): Promise<{
+        storeId: string;
         id: string;
         createdAt: Date;
-        quantity: number;
-        reorderLevel: number;
         updatedAt: Date;
         productId: string;
+        quantity: number;
+        reorderLevel: number;
     }>;
 }
+//# sourceMappingURL=inventory.controller.d.ts.map

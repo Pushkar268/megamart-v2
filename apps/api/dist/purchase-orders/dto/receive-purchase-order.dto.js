@@ -13,9 +13,16 @@ exports.ReceivePurchaseOrderDto = void 0;
 const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
 class ReceivePurchaseOrderItemDto {
+    purchaseOrderItemId;
+    batchNo;
+    productionDate;
+    expiryDate;
+    qtyReceived;
+    unitCost;
+    totalCost;
 }
 __decorate([
-    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsUUID)(),
     __metadata("design:type", String)
 ], ReceivePurchaseOrderItemDto.prototype, "purchaseOrderItemId", void 0);
 __decorate([
@@ -40,15 +47,19 @@ __decorate([
 ], ReceivePurchaseOrderItemDto.prototype, "qtyReceived", void 0);
 __decorate([
     (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.Min)(0),
     __metadata("design:type", Number)
 ], ReceivePurchaseOrderItemDto.prototype, "unitCost", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
     (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.Min)(0),
     __metadata("design:type", Number)
 ], ReceivePurchaseOrderItemDto.prototype, "totalCost", void 0);
 class ReceivePurchaseOrderDto {
+    items;
 }
 exports.ReceivePurchaseOrderDto = ReceivePurchaseOrderDto;
 __decorate([

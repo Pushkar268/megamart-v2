@@ -12,16 +12,22 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.UpdateCustomerDto = void 0;
 const class_validator_1 = require("class-validator");
 class UpdateCustomerDto {
+    name;
+    mobile;
 }
 exports.UpdateCustomerDto = UpdateCustomerDto;
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(1),
     __metadata("design:type", String)
 ], UpdateCustomerDto.prototype, "name", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[\d\s+\-()]{8,20}$/, {
+        message: 'Mobile must be 8–20 digits (formatting characters allowed)',
+    }),
     __metadata("design:type", String)
 ], UpdateCustomerDto.prototype, "mobile", void 0);
 //# sourceMappingURL=update-customer.dto.js.map

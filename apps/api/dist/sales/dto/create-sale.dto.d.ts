@@ -9,6 +9,7 @@ declare class CreateSalePaymentDto {
     cardLast4?: string;
 }
 export declare class CreateSaleDto {
+    storeId?: string;
     items: CreateSaleItemDto[];
     discountAmount?: number;
     customerName?: string;
@@ -16,3 +17,4 @@ export declare class CreateSaleDto {
     payment: CreateSalePaymentDto;
 }
 export {};
+//# sourceMappingURL=create-sale.dto.d.ts.map

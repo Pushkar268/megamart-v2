@@ -2,9 +2,10 @@ import { PrismaService } from '../prisma/prisma.service';
 export declare class ReportsService {
     private readonly prisma;
     constructor(prisma: PrismaService);
+    private parseDayBound;
     private getRange;
-    private isRefunded;
-    salesSummary(start?: string, end?: string): Promise<{
+    private saleWhere;
+    salesSummary(storeIds: string[], start?: string, end?: string): Promise<{
         start: Date;
         end: Date;
         totalOrders: number;
@@ -13,19 +14,22 @@ export declare class ReportsService {
         totalTax: number;
         totalDiscount: number;
     }>;
-    lowStock(): Promise<{
+    lowStock(storeIds: string[]): Promise<{
         productId: string;
+        storeId: string;
         name: string;
         sku: string;
         quantity: number;
         reorderLevel: number;
     }[]>;
-    inventoryValuation(): Promise<{
+    inventoryValuation(storeIds: string[]): Promise<{
         totalItems: number;
         totalUnits: number;
         totalValue: number;
     }>;
-    paymentModeSummary(start?: string, end?: string): Promise<{
+    paymentModeSummary(storeIds: string[], start?: string, end?: string): Promise<{
+        start: Date;
+        end: Date;
         totalOrders: number;
         cash: number;
         online: number;
@@ -35,19 +39,23 @@ export declare class ReportsService {
             card: number;
         };
     }>;
-    profitLoss(start?: string, end?: string): Promise<{
+    profitLoss(storeIds: string[], start?: string, end?: string): Promise<{
+        start: Date;
+        end: Date;
         revenue: number;
         cost: number;
         profit: number;
         loss: number;
         net: number;
     }>;
-    agingReport(): Promise<{
+    agingReport(storeIds: string[]): Promise<{
         productId: string;
+        storeId: string;
         sku: string;
         name: string;
         quantity: number;
-        availableSince: any;
+        availableSince: Date;
         agingDays: number;
     }[]>;
 }
+//# sourceMappingURL=reports.service.d.ts.map

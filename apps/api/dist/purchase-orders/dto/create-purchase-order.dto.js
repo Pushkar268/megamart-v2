@@ -13,10 +13,12 @@ exports.CreatePurchaseOrderDto = void 0;
 const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
 class CreatePurchaseOrderItemDto {
+    productId;
+    quantity;
+    unitCost;
 }
 __decorate([
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsUUID)(),
     __metadata("design:type", String)
 ], CreatePurchaseOrderItemDto.prototype, "productId", void 0);
 __decorate([
@@ -27,12 +29,24 @@ __decorate([
 ], CreatePurchaseOrderItemDto.prototype, "quantity", void 0);
 __decorate([
     (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.Min)(0),
     __metadata("design:type", Number)
 ], CreatePurchaseOrderItemDto.prototype, "unitCost", void 0);
 class CreatePurchaseOrderDto {
+    storeId;
+    supplierName;
+    supplierMobile;
+    supplierEmail;
+    notes;
+    items;
 }
 exports.CreatePurchaseOrderDto = CreatePurchaseOrderDto;
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUUID)(),
+    __metadata("design:type", String)
+], CreatePurchaseOrderDto.prototype, "storeId", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsNotEmpty)(),
@@ -45,7 +59,7 @@ __decorate([
 ], CreatePurchaseOrderDto.prototype, "supplierMobile", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
 ], CreatePurchaseOrderDto.prototype, "supplierEmail", void 0);
 __decorate([

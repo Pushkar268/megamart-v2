@@ -18,6 +18,12 @@ var AccessLevelDto;
     AccessLevelDto["FULL"] = "FULL";
 })(AccessLevelDto || (exports.AccessLevelDto = AccessLevelDto = {}));
 class UpdateUserAccessDto {
+    products;
+    inventory;
+    sales;
+    users;
+    reports;
+    purchaseOrders;
 }
 exports.UpdateUserAccessDto = UpdateUserAccessDto;
 __decorate([

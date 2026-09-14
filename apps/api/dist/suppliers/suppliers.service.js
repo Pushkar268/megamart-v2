@@ -11,39 +11,56 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SuppliersService = void 0;
 const common_1 = require("@nestjs/common");
+const client_1 = require("@prisma/client");
 const prisma_service_1 = require("../prisma/prisma.service");
 let SuppliersService = class SuppliersService {
+    prisma;
     constructor(prisma) {
         this.prisma = prisma;
     }
-    list() {
-        return this.prisma.supplier.findMany({ orderBy: { createdAt: 'desc' } });
+    list(tenantId) {
+        return this.prisma.supplier.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } });
     }
-    create(dto) {
-        var _a, _b;
-        return this.prisma.supplier.create({
-            data: {
-                name: dto.name.trim(),
-                contactNo: dto.contactNo.trim(),
-                address: (_a = dto.address) === null || _a === void 0 ? void 0 : _a.trim(),
-                gstNo: ((_b = dto.gstNo) === null || _b === void 0 ? void 0 : _b.trim()) || undefined,
-            },
-        });
+    async create(tenantId, dto) {
+        try {
+            return await this.prisma.supplier.create({
+                data: {
+                    tenantId,
+                    name: dto.name.trim(),
+                    contactNo: dto.contactNo.trim(),
+                    address: dto.address?.trim() || undefined,
+                    gstNo: dto.gstNo?.trim() || undefined,
+                },
+            });
+        }
+        catch (e) {
+            if (e instanceof client_1.Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+                throw new common_1.ConflictException('Supplier GST number already exists');
+            }
+            throw e;
+        }
     }
-    async update(id, dto) {
-        var _a, _b, _c, _d;
-        const exists = await this.prisma.supplier.findUnique({ where: { id } });
+    async update(tenantId, id, dto) {
+        const exists = await this.prisma.supplier.findFirst({ where: { id, tenantId } });
         if (!exists)
             throw new common_1.NotFoundException('Supplier not found');
-        return this.prisma.supplier.update({
-            where: { id },
-            data: {
-                name: (_a = dto.name) === null || _a === void 0 ? void 0 : _a.trim(),
-                contactNo: (_b = dto.contactNo) === null || _b === void 0 ? void 0 : _b.trim(),
-                address: (_c = dto.address) === null || _c === void 0 ? void 0 : _c.trim(),
-                gstNo: (_d = dto.gstNo) === null || _d === void 0 ? void 0 : _d.trim(),
-            },
-        });
+        try {
+            return await this.prisma.supplier.update({
+                where: { id },
+                data: {
+                    name: dto.name?.trim(),
+                    contactNo: dto.contactNo?.trim(),
+                    address: dto.address?.trim(),
+                    gstNo: dto.gstNo?.trim(),
+                },
+            });
+        }
+        catch (e) {
+            if (e instanceof client_1.Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+                throw new common_1.ConflictException('Supplier GST number already exists');
+            }
+            throw e;
+        }
     }
 };
 exports.SuppliersService = SuppliersService;

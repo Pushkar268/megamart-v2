@@ -1,8 +1,8 @@
-export type CreateProductBarcodeInput = {
+export declare class CreateProductBarcodeInput {
     value: string;
     type?: string;
     isPrimary?: boolean;
-};
+}
 export declare class CreateProductDto {
     sku: string;
     name: string;
@@ -12,3 +12,4 @@ export declare class CreateProductDto {
     categoryId?: string;
     barcodes?: CreateProductBarcodeInput[];
 }
+//# sourceMappingURL=create-product.dto.d.ts.map

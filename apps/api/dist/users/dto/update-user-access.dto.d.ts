@@ -11,3 +11,4 @@ export declare class UpdateUserAccessDto {
     reports?: AccessLevelDto;
     purchaseOrders?: AccessLevelDto;
 }
+//# sourceMappingURL=update-user-access.dto.d.ts.map
