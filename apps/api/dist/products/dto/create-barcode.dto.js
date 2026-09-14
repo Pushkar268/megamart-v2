@@ -12,6 +12,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CreateBarcodeDto = void 0;
 const class_validator_1 = require("class-validator");
 class CreateBarcodeDto {
+    value;
+    type;
+    isPrimary;
 }
 exports.CreateBarcodeDto = CreateBarcodeDto;
 __decorate([

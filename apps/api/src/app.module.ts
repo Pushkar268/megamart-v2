@@ -16,6 +16,7 @@ import { CustomersModule } from './customers/customers.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { PlatformModule } from './platform/platform.module';
 import { StoresModule } from './stores/stores.module';
+import { Gs1Module } from './gs1/gs1.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { StoresModule } from './stores/stores.module';
     SuppliersModule,
     PlatformModule,
     StoresModule,
+    Gs1Module,
   ],
   controllers: [HealthController],
   providers: [

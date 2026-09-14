@@ -14,37 +14,51 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.InventoryController = void 0;
 const common_1 = require("@nestjs/common");
-const inventory_service_1 = require("./inventory.service");
-const adjust_inventory_dto_1 = require("./dto/adjust-inventory.dto");
+const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const roles_decorator_1 = require("../auth/roles.decorator");
+const roles_guard_1 = require("../auth/roles.guard");
+const current_user_decorator_1 = require("../auth/current-user.decorator");
+const active_store_decorator_1 = require("../auth/active-store.decorator");
+const tenant_scope_util_1 = require("../auth/tenant-scope.util");
+const adjust_inventory_dto_1 = require("./dto/adjust-inventory.dto");
+const inventory_service_1 = require("./inventory.service");
 let InventoryController = class InventoryController {
+    inventory;
     constructor(inventory) {
         this.inventory = inventory;
     }
-    get(productId) {
-        return this.inventory.getInventory(productId);
+    adjust(user, dto, activeStore) {
+        const storeId = (0, tenant_scope_util_1.resolveActiveStoreId)(user, dto.storeId, activeStore);
+        return this.inventory.adjust((0, tenant_scope_util_1.requireTenantId)(user), storeId, dto);
     }
-    adjust(dto) {
-        return this.inventory.adjust(dto);
+    get(user, productId, activeStore, storeId) {
+        return this.inventory.getInventory((0, tenant_scope_util_1.requireTenantId)(user), (0, tenant_scope_util_1.resolveActiveStoreId)(user, storeId, activeStore), productId);
     }
 };
 exports.InventoryController = InventoryController;
 __decorate([
-    (0, common_1.Get)(':productId'),
-    __param(0, (0, common_1.Param)('productId')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
-    __metadata("design:returntype", void 0)
-], InventoryController.prototype, "get", null);
-__decorate([
     (0, common_1.Post)('adjust'),
-    __param(0, (0, common_1.Body)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'STORE_MANAGER', 'INVENTORY_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, active_store_decorator_1.ActiveStore)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [adjust_inventory_dto_1.AdjustInventoryDto]),
+    __metadata("design:paramtypes", [Object, adjust_inventory_dto_1.AdjustInventoryDto, Object]),
     __metadata("design:returntype", void 0)
 ], InventoryController.prototype, "adjust", null);
+__decorate([
+    (0, common_1.Get)(':productId'),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'CASHIER', 'INVENTORY_USER', 'REPORTING_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('productId', common_1.ParseUUIDPipe)),
+    __param(2, (0, active_store_decorator_1.ActiveStore)()),
+    __param(3, (0, common_1.Query)('storeId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, Object, String]),
+    __metadata("design:returntype", void 0)
+], InventoryController.prototype, "get", null);
 exports.InventoryController = InventoryController = __decorate([
-    (0, roles_decorator_1.Roles)('ADMIN', 'MANAGER'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
     (0, common_1.Controller)('inventory'),
     __metadata("design:paramtypes", [inventory_service_1.InventoryService])
 ], InventoryController);

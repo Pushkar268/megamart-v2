@@ -12,6 +12,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.UpdateSupplierDto = void 0;
 const class_validator_1 = require("class-validator");
 class UpdateSupplierDto {
+    name;
+    contactNo;
+    address;
+    gstNo;
 }
 exports.UpdateSupplierDto = UpdateSupplierDto;
 __decorate([

@@ -11,6 +11,7 @@ const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
 const health_controller_1 = require("./health/health.controller");
 const prisma_module_1 = require("./prisma/prisma.module");
+const keyvault_module_1 = require("./keyvault/keyvault.module");
 const products_module_1 = require("./products/products.module");
 const sales_module_1 = require("./sales/sales.module");
 const inventory_module_1 = require("./inventory/inventory.module");
@@ -22,12 +23,17 @@ const reports_module_1 = require("./reports/reports.module");
 const purchase_orders_module_1 = require("./purchase-orders/purchase-orders.module");
 const customers_module_1 = require("./customers/customers.module");
 const suppliers_module_1 = require("./suppliers/suppliers.module");
+const platform_module_1 = require("./platform/platform.module");
+const stores_module_1 = require("./stores/stores.module");
+const gs1_module_1 = require("./gs1/gs1.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
         imports: [
+            // KeyVaultModule is @Global — available everywhere without re-importing
+            keyvault_module_1.KeyVaultModule,
             prisma_module_1.PrismaModule,
             auth_module_1.AuthModule,
             users_module_1.UsersModule,
@@ -38,6 +44,9 @@ exports.AppModule = AppModule = __decorate([
             purchase_orders_module_1.PurchaseOrdersModule,
             customers_module_1.CustomersModule,
             suppliers_module_1.SuppliersModule,
+            platform_module_1.PlatformModule,
+            stores_module_1.StoresModule,
+            gs1_module_1.Gs1Module,
         ],
         controllers: [health_controller_1.HealthController],
         providers: [

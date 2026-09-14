@@ -7,3 +7,4 @@ export declare class JwtAuthGuard extends JwtAuthGuard_base {
     canActivate(context: ExecutionContext): boolean | Promise<boolean> | import("rxjs").Observable<boolean>;
 }
 export {};
+//# sourceMappingURL=jwt-auth.guard.d.ts.map

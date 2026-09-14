@@ -11,34 +11,55 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CustomersService = void 0;
 const common_1 = require("@nestjs/common");
+const client_1 = require("@prisma/client");
 const prisma_service_1 = require("../prisma/prisma.service");
 let CustomersService = class CustomersService {
+    prisma;
     constructor(prisma) {
         this.prisma = prisma;
     }
-    list() {
-        return this.prisma.customer.findMany({ orderBy: { createdAt: 'desc' } });
+    list(tenantId) {
+        return this.prisma.customer.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } });
     }
-    async create(dto) {
+    async create(tenantId, dto) {
         const mobile = dto.mobile.replace(/\D/g, '');
-        if (!mobile)
+        if (mobile.length < 8)
             throw new common_1.BadRequestException('Mobile is required');
-        return this.prisma.customer.create({
-            data: { name: dto.name.trim(), mobile },
-        });
+        try {
+            return await this.prisma.customer.create({
+                data: { tenantId, name: dto.name.trim(), mobile },
+            });
+        }
+        catch (e) {
+            if (e instanceof client_1.Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+                throw new common_1.ConflictException('Customer mobile already exists');
+            }
+            throw e;
+        }
     }
-    async update(id, dto) {
-        var _a;
-        const exists = await this.prisma.customer.findUnique({ where: { id } });
+    async update(tenantId, id, dto) {
+        const exists = await this.prisma.customer.findFirst({ where: { id, tenantId } });
         if (!exists)
             throw new common_1.NotFoundException('Customer not found');
-        return this.prisma.customer.update({
-            where: { id },
-            data: {
-                name: (_a = dto.name) === null || _a === void 0 ? void 0 : _a.trim(),
-                mobile: dto.mobile ? dto.mobile.replace(/\D/g, '') : undefined,
-            },
-        });
+        const mobile = dto.mobile ? dto.mobile.replace(/\D/g, '') : undefined;
+        if (dto.mobile !== undefined && (!mobile || mobile.length < 8)) {
+            throw new common_1.BadRequestException('Mobile is required');
+        }
+        try {
+            return await this.prisma.customer.update({
+                where: { id },
+                data: {
+                    name: dto.name?.trim(),
+                    mobile,
+                },
+            });
+        }
+        catch (e) {
+            if (e instanceof client_1.Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+                throw new common_1.ConflictException('Customer mobile already exists');
+            }
+            throw e;
+        }
     }
 };
 exports.CustomersService = CustomersService;

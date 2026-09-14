@@ -4,3 +4,4 @@ export declare class UpdateProductDto {
     cost?: number;
     taxPercent?: number;
 }
+//# sourceMappingURL=update-product.dto.d.ts.map

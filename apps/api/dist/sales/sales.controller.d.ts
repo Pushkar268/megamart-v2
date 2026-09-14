@@ -1,135 +1,152 @@
-import { SalesService } from './sales.service';
+import { AuthenticatedUser } from '../auth/authenticated-user';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
+import { SalesService } from './sales.service';
 export declare class SalesController {
     private readonly sales;
     constructor(sales: SalesService);
-    create(dto: CreateSaleDto): Promise<{
+    create(user: AuthenticatedUser, dto: CreateSaleDto, activeStore: string | undefined, idempotencyKey?: string): Promise<{
         payment: {
             id: string;
             createdAt: Date;
-            saleId: string;
-            method: import(".prisma/client").$Enums.PaymentMethod;
+            method: import("@prisma/client").$Enums.PaymentMethod;
             amount: import("@prisma/client/runtime/library").Decimal;
             upiTransactionId: string | null;
             cardLast4: string | null;
-        };
+            saleId: string;
+        } | null;
         items: {
-            id: string;
             taxPercent: import("@prisma/client/runtime/library").Decimal;
-            quantity: number;
+            id: string;
             productId: string;
+            quantity: number;
             unitPrice: import("@prisma/client/runtime/library").Decimal;
             lineTotal: import("@prisma/client/runtime/library").Decimal;
             saleId: string;
         }[];
     } & {
+        storeId: string;
         id: string;
-        status: import(".prisma/client").$Enums.SaleStatus;
         createdAt: Date;
+        status: import("@prisma/client").$Enums.SaleStatus;
+        discountAmount: import("@prisma/client/runtime/library").Decimal;
         invoiceNo: string;
         totalAmount: import("@prisma/client/runtime/library").Decimal;
         taxAmount: import("@prisma/client/runtime/library").Decimal;
-        discountAmount: import("@prisma/client/runtime/library").Decimal;
         createdById: string | null;
     }>;
-    refund(id: string, body: RefundSaleDto): Promise<{
+    refund(user: AuthenticatedUser, id: string, body: RefundSaleDto): Promise<{
         payment: {
             id: string;
             createdAt: Date;
-            saleId: string;
-            method: import(".prisma/client").$Enums.PaymentMethod;
+            method: import("@prisma/client").$Enums.PaymentMethod;
             amount: import("@prisma/client/runtime/library").Decimal;
             upiTransactionId: string | null;
             cardLast4: string | null;
-        };
+            saleId: string;
+        } | null;
         items: {
-            id: string;
             taxPercent: import("@prisma/client/runtime/library").Decimal;
-            quantity: number;
+            id: string;
             productId: string;
+            quantity: number;
             unitPrice: import("@prisma/client/runtime/library").Decimal;
             lineTotal: import("@prisma/client/runtime/library").Decimal;
             saleId: string;
         }[];
     } & {
+        storeId: string;
         id: string;
-        status: import(".prisma/client").$Enums.SaleStatus;
         createdAt: Date;
+        status: import("@prisma/client").$Enums.SaleStatus;
+        discountAmount: import("@prisma/client/runtime/library").Decimal;
         invoiceNo: string;
         totalAmount: import("@prisma/client/runtime/library").Decimal;
         taxAmount: import("@prisma/client/runtime/library").Decimal;
-        discountAmount: import("@prisma/client/runtime/library").Decimal;
         createdById: string | null;
     }>;
-    list(): Promise<({
+    list(user: AuthenticatedUser): Promise<({
         payment: {
             id: string;
             createdAt: Date;
-            saleId: string;
-            method: import(".prisma/client").$Enums.PaymentMethod;
+            method: import("@prisma/client").$Enums.PaymentMethod;
             amount: import("@prisma/client/runtime/library").Decimal;
             upiTransactionId: string | null;
             cardLast4: string | null;
-        };
+            saleId: string;
+        } | null;
         items: {
-            id: string;
             taxPercent: import("@prisma/client/runtime/library").Decimal;
-            quantity: number;
+            id: string;
             productId: string;
+            quantity: number;
             unitPrice: import("@prisma/client/runtime/library").Decimal;
             lineTotal: import("@prisma/client/runtime/library").Decimal;
             saleId: string;
         }[];
+        createdBy: {
+            id: string;
+            fullName: string;
+            email: string;
+        } | null;
     } & {
+        storeId: string;
         id: string;
-        status: import(".prisma/client").$Enums.SaleStatus;
         createdAt: Date;
+        status: import("@prisma/client").$Enums.SaleStatus;
+        discountAmount: import("@prisma/client/runtime/library").Decimal;
         invoiceNo: string;
         totalAmount: import("@prisma/client/runtime/library").Decimal;
         taxAmount: import("@prisma/client/runtime/library").Decimal;
-        discountAmount: import("@prisma/client/runtime/library").Decimal;
         createdById: string | null;
     })[]>;
-    get(id: string): Promise<{
+    get(user: AuthenticatedUser, id: string): Promise<{
         payment: {
             id: string;
             createdAt: Date;
-            saleId: string;
-            method: import(".prisma/client").$Enums.PaymentMethod;
+            method: import("@prisma/client").$Enums.PaymentMethod;
             amount: import("@prisma/client/runtime/library").Decimal;
             upiTransactionId: string | null;
             cardLast4: string | null;
-        };
+            saleId: string;
+        } | null;
         items: ({
             product: {
-                name: string;
-                id: string;
                 sku: string;
-                categoryId: string;
+                name: string;
                 price: import("@prisma/client/runtime/library").Decimal;
                 cost: import("@prisma/client/runtime/library").Decimal;
                 taxPercent: import("@prisma/client/runtime/library").Decimal;
-                status: import(".prisma/client").$Enums.ProductStatus;
+                categoryId: string;
+                id: string;
                 createdAt: Date;
+                tenantId: string;
+                status: import("@prisma/client").$Enums.ProductStatus;
             };
         } & {
-            id: string;
             taxPercent: import("@prisma/client/runtime/library").Decimal;
-            quantity: number;
+            id: string;
             productId: string;
+            quantity: number;
             unitPrice: import("@prisma/client/runtime/library").Decimal;
             lineTotal: import("@prisma/client/runtime/library").Decimal;
             saleId: string;
         })[];
+        createdBy: {
+            id: string;
+            fullName: string;
+            email: string;
+        } | null;
     } & {
+        storeId: string;
         id: string;
-        status: import(".prisma/client").$Enums.SaleStatus;
         createdAt: Date;
+        status: import("@prisma/client").$Enums.SaleStatus;
+        discountAmount: import("@prisma/client/runtime/library").Decimal;
         invoiceNo: string;
         totalAmount: import("@prisma/client/runtime/library").Decimal;
         taxAmount: import("@prisma/client/runtime/library").Decimal;
-        discountAmount: import("@prisma/client/runtime/library").Decimal;
         createdById: string | null;
     }>;
 }
+//# sourceMappingURL=sales.controller.d.ts.map

@@ -14,6 +14,7 @@ const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
 const roles_decorator_1 = require("./roles.decorator");
 let RolesGuard = class RolesGuard {
+    reflector;
     constructor(reflector) {
         this.reflector = reflector;
     }
@@ -27,9 +28,18 @@ let RolesGuard = class RolesGuard {
         }
         const request = context.switchToHttp().getRequest();
         const user = request.user;
-        if (!user)
-            return false;
-        return requiredRoles.includes(user.roleName);
+        // TENANT-scope users are checked against roleName (TENANT_ADMIN, CASHIER, ...);
+        // PLATFORM-scope users are checked against platformRoleName (SYSTEM_SUPER_USER).
+        // A user only ever has one of the two set (see AuthenticatedUser / the
+        // platform-vs-tenant CHECK constraint), so exactly one comparison applies.
+        const effectiveRole = user?.roleName ?? user?.platformRoleName;
+        if (!effectiveRole) {
+            throw new common_1.ForbiddenException('Insufficient permissions');
+        }
+        if (!requiredRoles.includes(effectiveRole)) {
+            throw new common_1.ForbiddenException('Insufficient permissions');
+        }
+        return true;
     }
 };
 exports.RolesGuard = RolesGuard;

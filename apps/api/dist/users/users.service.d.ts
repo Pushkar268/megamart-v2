@@ -15,64 +15,67 @@ export declare class UsersService {
     private toBool;
     private defaultAccessForRole;
     private mapAccess;
-    listUsers(): Promise<({
+    listUsers(tenantId: string): Promise<{
         role: {
-            id: string;
             name: string;
-        };
-        moduleAccess: {
             id: string;
-            createdAt: Date;
-            users: boolean;
-            userId: string;
+            scope: import("@prisma/client").$Enums.RoleScope;
+        } | null;
+        id: string;
+        createdAt: Date;
+        status: import("@prisma/client").$Enums.UserStatus;
+        fullName: string;
+        email: string;
+        stores: {
+            store: {
+                name: string;
+                id: string;
+                code: string;
+            };
+        }[];
+        moduleAccess: {
             products: boolean;
             inventory: boolean;
             sales: boolean;
-            reports: boolean;
+            users: boolean;
             purchaseOrders: boolean;
-            updatedAt: Date;
-        };
-    } & {
+            reports: boolean;
+        } | null;
+    }[]>;
+    createUser(tenantId: string, dto: CreateUserDto): Promise<{
+        role: {
+            name: string;
+            id: string;
+            scope: import("@prisma/client").$Enums.RoleScope;
+        } | null;
         id: string;
+        createdAt: Date;
+        status: import("@prisma/client").$Enums.UserStatus;
         fullName: string;
         email: string;
-        passwordHash: string;
-        status: import(".prisma/client").$Enums.UserStatus;
-        roleId: string;
-        createdAt: Date;
-    })[]>;
-    createUser(dto: CreateUserDto): Promise<{
-        role: {
-            id: string;
-            name: string;
-        };
+        stores: {
+            store: {
+                name: string;
+                id: string;
+                code: string;
+            };
+        }[];
         moduleAccess: {
-            id: string;
-            createdAt: Date;
-            users: boolean;
-            userId: string;
             products: boolean;
             inventory: boolean;
             sales: boolean;
-            reports: boolean;
+            users: boolean;
             purchaseOrders: boolean;
-            updatedAt: Date;
-        };
-    } & {
-        id: string;
-        fullName: string;
-        email: string;
-        passwordHash: string;
-        status: import(".prisma/client").$Enums.UserStatus;
-        roleId: string;
-        createdAt: Date;
+            reports: boolean;
+        } | null;
     }>;
-    getUserAccess(userId?: string, roleName?: string, email?: string): Promise<AccessShape>;
-    getUserAccessByIdentity(identity: {
+    getUserAccess(tenantId: string, userId?: string, roleName?: string, email?: string): Promise<AccessShape>;
+    getUserAccessByIdentity(tenantId: string, identity: {
         userId?: string;
         email?: string;
         roleName?: string;
     }): Promise<AccessShape>;
-    updateUserAccess(userId: string, dto: UpdateUserAccessDto): Promise<AccessShape>;
+    updateUserAccess(tenantId: string, callerId: string, userId: string, dto: UpdateUserAccessDto): Promise<AccessShape>;
 }
 export {};
+//# sourceMappingURL=users.service.d.ts.map

@@ -4,6 +4,7 @@ declare class CreatePurchaseOrderItemDto {
     unitCost: number;
 }
 export declare class CreatePurchaseOrderDto {
+    storeId?: string;
     supplierName: string;
     supplierMobile?: string;
     supplierEmail?: string;
@@ -11,3 +12,4 @@ export declare class CreatePurchaseOrderDto {
     items: CreatePurchaseOrderItemDto[];
 }
 export {};
+//# sourceMappingURL=create-purchase-order.dto.d.ts.map

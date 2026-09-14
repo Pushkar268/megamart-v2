@@ -15,62 +15,74 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.PurchaseOrdersController = void 0;
 const common_1 = require("@nestjs/common");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
+const roles_decorator_1 = require("../auth/roles.decorator");
+const roles_guard_1 = require("../auth/roles.guard");
+const current_user_decorator_1 = require("../auth/current-user.decorator");
+const active_store_decorator_1 = require("../auth/active-store.decorator");
+const tenant_scope_util_1 = require("../auth/tenant-scope.util");
 const create_purchase_order_dto_1 = require("./dto/create-purchase-order.dto");
 const receive_purchase_order_dto_1 = require("./dto/receive-purchase-order.dto");
 const purchase_orders_service_1 = require("./purchase-orders.service");
 let PurchaseOrdersController = class PurchaseOrdersController {
+    purchaseOrders;
     constructor(purchaseOrders) {
         this.purchaseOrders = purchaseOrders;
     }
-    create(req, dto) {
-        var _a, _b, _c;
-        const userId = ((_a = req === null || req === void 0 ? void 0 : req.user) === null || _a === void 0 ? void 0 : _a.sub) || ((_b = req === null || req === void 0 ? void 0 : req.user) === null || _b === void 0 ? void 0 : _b.id) || ((_c = req === null || req === void 0 ? void 0 : req.user) === null || _c === void 0 ? void 0 : _c.userId);
-        if (!userId)
-            throw new common_1.UnauthorizedException('Invalid token payload');
-        return this.purchaseOrders.create(userId, dto);
+    create(user, dto, activeStore) {
+        const storeId = (0, tenant_scope_util_1.resolveActiveStoreId)(user, dto.storeId, activeStore);
+        return this.purchaseOrders.create((0, tenant_scope_util_1.requireTenantId)(user), storeId, user.userId, dto);
     }
-    list() {
-        return this.purchaseOrders.list();
+    list(user) {
+        return this.purchaseOrders.list(user.storeIds ?? []);
     }
-    getById(id) {
-        return this.purchaseOrders.getById(id);
+    getById(user, id) {
+        return this.purchaseOrders.getById(user.storeIds ?? [], id);
     }
-    receive(id, dto) {
-        return this.purchaseOrders.receive(id, dto);
+    receive(user, id, dto, idempotencyKey) {
+        return this.purchaseOrders.receive(user.storeIds ?? [], id, dto, idempotencyKey);
     }
 };
 exports.PurchaseOrdersController = PurchaseOrdersController;
 __decorate([
     (0, common_1.Post)(),
-    __param(0, (0, common_1.Req)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'STORE_MANAGER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, active_store_decorator_1.ActiveStore)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, create_purchase_order_dto_1.CreatePurchaseOrderDto]),
+    __metadata("design:paramtypes", [Object, create_purchase_order_dto_1.CreatePurchaseOrderDto, Object]),
     __metadata("design:returntype", void 0)
 ], PurchaseOrdersController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)(),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'INVENTORY_USER', 'REPORTING_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], PurchaseOrdersController.prototype, "list", null);
 __decorate([
     (0, common_1.Get)(':id'),
-    __param(0, (0, common_1.Param)('id')),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'TENANT_MANAGER', 'STORE_MANAGER', 'INVENTORY_USER', 'REPORTING_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", void 0)
 ], PurchaseOrdersController.prototype, "getById", null);
 __decorate([
     (0, common_1.Post)(':id/receive'),
-    __param(0, (0, common_1.Param)('id')),
-    __param(1, (0, common_1.Body)()),
+    (0, roles_decorator_1.Roles)('TENANT_ADMIN', 'STORE_MANAGER', 'INVENTORY_USER'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
+    __param(2, (0, common_1.Body)()),
+    __param(3, (0, common_1.Headers)('idempotency-key')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, receive_purchase_order_dto_1.ReceivePurchaseOrderDto]),
+    __metadata("design:paramtypes", [Object, String, receive_purchase_order_dto_1.ReceivePurchaseOrderDto, String]),
     __metadata("design:returntype", void 0)
 ], PurchaseOrdersController.prototype, "receive", null);
 exports.PurchaseOrdersController = PurchaseOrdersController = __decorate([
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
     (0, common_1.Controller)('purchase-orders'),
     __metadata("design:paramtypes", [purchase_orders_service_1.PurchaseOrdersService])
 ], PurchaseOrdersController);
